@@ -4,6 +4,7 @@
       <CompactToggle v-model="compact" />
       <ListTools :gl="gl" :placeholder="t('ssl.filterPlaceholder')" />
       <el-button :icon="SlidersHorizontal" @click="openSettings">{{ t('ssl.settingsTitle') }}</el-button>
+      <el-button :icon="KeyRound" @click="openAuthManager">{{ t('ssl.dnsAuthManage') }}</el-button>
       <el-button type="primary" :icon="Plus" @click="openEditor()">{{ t('ssl.addCert') }}</el-button>
     </PageHeader>
 
@@ -113,6 +114,17 @@
           </template>
           <template v-else>
             <el-divider content-position="left">{{ t('ssl.dnsVerify') }}</el-divider>
+            <el-form-item :label="t('ssl.dnsAuthProfile')">
+              <el-select v-model="selectedAuthKey" clearable filterable class="w-260" :loading="authApplying" :placeholder="t('ssl.dnsAuthProfilePlaceholder')" @change="applyAuthProfile">
+                <el-option v-for="a in dnsAuths" :key="a.key" :label="a.name" :value="a.key">
+                  <span>{{ a.name }}</span>
+                  <span class="opt-meta">{{ providerTitle(a.provider) }}</span>
+                </el-option>
+              </el-select>
+              <el-button text type="primary" :icon="KeyRound" @click="openAuthManager">{{ t('ssl.dnsAuthManage') }}</el-button>
+              <div class="form-help">{{ t('ssl.dnsAuthProfileHelp') }}</div>
+              <div class="form-help">{{ t('ssl.dnsAuthProfileNote') }}</div>
+            </el-form-item>
             <el-form-item :label="t('ssl.dnsProvider')">
               <el-select v-model="editing.acme.provider" class="w-260" @change="extra = {}">
                 <el-option v-for="p in providers" :key="p.name" :label="p.title" :value="p.name" />
@@ -330,6 +342,60 @@
         <el-button type="primary" @click="saveSettings">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
+
+    <!-- DNS 认证参数库：独立于证书保存，证书编辑时选择后填入服务商与凭据 -->
+    <el-dialog v-model="authManagerVisible" :title="t('ssl.dnsAuthManage')" width="680px" top="8vh" :fullscreen="isMobile" append-to-body @closed="authEditing = null">
+      <template v-if="!authEditing">
+        <div class="auth-toolbar">
+          <el-button type="primary" :icon="Plus" @click="startAuthEdit()">{{ t('common.add') }}</el-button>
+          <span class="form-help">{{ t('ssl.dnsAuthManageHelp') }}</span>
+        </div>
+        <el-empty v-if="!dnsAuths.length" :description="t('ssl.dnsAuthEmpty')" />
+        <div v-else class="auth-list">
+          <div v-for="a in dnsAuths" :key="a.key" class="auth-row">
+            <div class="auth-main">
+              <div class="auth-name">{{ a.name }}</div>
+              <div class="meta">{{ providerTitle(a.provider) }}<span v-if="a.credentials.id"> · {{ a.credentials.id }}</span></div>
+            </div>
+            <div class="auth-actions">
+              <el-button text size="small" :icon="Pencil" @click="startAuthEdit(a)">{{ t('common.edit') }}</el-button>
+              <el-popconfirm :title="t('ssl.dnsAuthDeleteConfirm')" width="300" @confirm="removeAuth(a)">
+                <template #reference>
+                  <el-button text size="small" type="danger" :icon="Trash2">{{ t('common.delete') }}</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
+          </div>
+        </div>
+      </template>
+      <el-form v-else ref="authFormRef" :model="authEditing" :rules="authRules" label-width="130px" :label-position="labelPosition">
+        <el-form-item :label="t('common.name')" prop="name">
+          <el-input v-model="authEditing.name" :placeholder="t('ssl.dnsAuthNamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('ssl.dnsProvider')">
+          <el-select v-model="authEditing.provider" class="w-260" @change="onAuthProviderChange">
+            <el-option v-for="p in providers" :key="p.name" :label="p.title" :value="p.name" />
+          </el-select>
+          <el-link v-if="currentAuthProvider?.docUrl" :href="currentAuthProvider.docUrl" target="_blank" type="primary" class="cred-link">{{ t('ssl.getCredentials') }}</el-link>
+        </el-form-item>
+        <el-form-item v-if="currentAuthProvider?.idLabel" :label="currentAuthProvider.idLabel">
+          <el-input v-model="authEditing.credentials.id" />
+        </el-form-item>
+        <el-form-item v-if="currentAuthProvider?.secretLabel" :label="currentAuthProvider.secretLabel">
+          <SecretInput v-model="authEditing.credentials.secret" :placeholder="t('ssl.secretPlaceholder')" :reveal="secretOf(authSecretURL, 'secret')" />
+        </el-form-item>
+        <el-form-item v-for="f in currentAuthProvider?.extra ?? []" :key="f.key" :label="f.label">
+          <el-input v-model="authExtra[f.key]" :placeholder="f.placeholder" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <template v-if="authEditing">
+          <el-button @click="authEditing = null">{{ t('common.back') }}</el-button>
+          <el-button type="primary" :loading="authSaving" @click="saveAuth">{{ t('common.save') }}</el-button>
+        </template>
+        <el-button v-else @click="authManagerVisible = false">{{ t('common.close') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -338,13 +404,13 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { CopyPlus, Download, Pencil, Plus, RotateCw, Send, ShieldCheck, SlidersHorizontal, Trash2, Upload } from 'lucide-vue-next'
+import { CopyPlus, Download, KeyRound, Pencil, Plus, RotateCw, Send, ShieldCheck, SlidersHorizontal, Trash2, Upload } from 'lucide-vue-next'
 import { api, errorText } from '../api'
 import { moduleBuilt } from '../nav'
 import SecretInput from '../components/SecretInput.vue'
 import ProxyInput from '../components/ProxyInput.vue'
 import HookTestButton from '../components/HookTestButton.vue'
-import { secretOf } from '../secrets'
+import { SECRET_MASK, fetchSecret, secretOf } from '../secrets'
 import type { HookTestResult } from '../hookTest'
 import CopyHint from '../components/CopyHint.vue'
 import AdvancedToggle from '../components/AdvancedToggle.vue'
@@ -376,6 +442,15 @@ interface ProviderMeta {
   extra?: { key: string; label: string; placeholder?: string }[]
   // docUrl 为服务商获取 API 凭据的页面
   docUrl?: string
+}
+
+// DNSAuth 是保存的 DNS 服务商认证参数；密钥在接口中脱敏，查看明文走 secrets 接口。
+interface DNSAuth {
+  key?: string
+  name: string
+  enable?: boolean
+  provider: string
+  credentials: { id: string; secret: string; extra?: Record<string, string> }
 }
 
 interface Cert {
@@ -465,6 +540,11 @@ interface DeployTargets {
 
 const certs = ref<CertView[]>([])
 const providers = ref<ProviderMeta[]>([])
+// dnsAuths 为保存的 DNS 认证参数，供证书编辑时选择填入
+const dnsAuths = ref<DNSAuth[]>([])
+// selectedAuthKey 为当前证书编辑框里选中的认证参数，仅界面使用，不随证书保存
+const selectedAuthKey = ref('')
+const authApplying = ref(false)
 const loading = ref(true)
 const compact = useCompactView('ssl')
 // 列表的搜索、分组与排序；顺序与分组的修改不会重新申请或部署证书
@@ -483,6 +563,11 @@ const copyFrom = ref<CopySource | null>(null)
 // 查看密钥明文时取自哪个证书：复制时为模板，提交占位符即沿用模板的密钥
 const secretKey = computed(() => editing.value.key || copyFrom.value?.key)
 const extra = ref<Record<string, string>>({})
+const authManagerVisible = ref(false)
+const authEditing = ref<DNSAuth | null>(null)
+const authExtra = ref<Record<string, string>>({})
+const authSaving = ref(false)
+const authFormRef = ref<FormInstance>()
 const settingsVisible = ref(false)
 interface RenewSettings {
   enable: boolean
@@ -506,6 +591,11 @@ const { isMobile, labelPosition } = useFormLayout()
 const polling = usePolling(load, 5000)
 
 const currentProvider = computed(() => providers.value.find((p) => p.name === editing.value.acme.provider))
+const currentAuthProvider = computed(() => providers.value.find((p) => p.name === authEditing.value?.provider))
+const authSecretURL = computed(() => (authEditing.value?.key ? `/api/ssl/dns-auths/${authEditing.value.key}/secrets` : undefined))
+const authRules = computed<FormRules>(() => ({
+  name: [{ required: true, whitespace: true, message: t('ssl.dnsAuthNameRequired'), trigger: 'blur' }],
+}))
 // 输入框保留原始文本，回车、逗号可正常输入（见 useListText）
 // isIPAddress 判断是否为 IP 地址（IPv6 可带方括号），域名中不会出现冒号
 function isIPAddress(s: string) {
@@ -705,6 +795,151 @@ async function loadTargets() {
   }
 }
 
+// providerTitle 返回服务商显示名，未知服务商保留原始名称。
+function providerTitle(name: string) {
+  return providers.value.find((p) => p.name === name)?.title ?? name
+}
+
+// loadDNSAuths 读取认证参数；失败时不阻止证书列表，管理对话框会显示为空。
+async function loadDNSAuths() {
+  try {
+    dnsAuths.value = await api.get<DNSAuth[]>('/api/ssl/dns-auths')
+  } catch {
+    dnsAuths.value = []
+  }
+}
+
+// sameExtra 比较两组服务商扩展参数，用于打开编辑框时反推选中的认证参数。
+function sameExtra(a?: Record<string, string>, b?: Record<string, string>) {
+  const ka = Object.keys(a ?? {}).sort()
+  const kb = Object.keys(b ?? {}).sort()
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && (a?.[k] ?? '') === (b?.[k] ?? ''))
+}
+
+// matchAuthProfile 在打开已有证书时，按服务商、ID 与扩展参数匹配唯一的认证参数并选中。
+// 密钥在接口中均为脱敏值，无法据此区分同名服务商的多个密钥，因此只在唯一匹配时选中。
+function matchAuthProfile(c: Cert) {
+  const matches = dnsAuths.value.filter(
+    (a) => a.provider === c.acme.provider && (a.credentials.id ?? '') === (c.acme.credentials.id ?? '') && sameExtra(a.credentials.extra, c.acme.credentials.extra),
+  )
+  selectedAuthKey.value = matches.length === 1 ? (matches[0].key ?? '') : ''
+}
+
+// applyAuthProfile 把选中的认证参数填入证书表单；密钥需要单独取明文，否则提交占位符会保留旧值。
+let authApplySeq = 0
+async function applyAuthProfile(key: string | number | boolean) {
+  const k = String(key || '')
+  if (!k) {
+    authApplySeq++
+    authApplying.value = false
+    return
+  }
+  const a = dnsAuths.value.find((x) => x.key === k)
+  if (!a) {
+    return
+  }
+  const seq = ++authApplySeq
+  authApplying.value = true
+  try {
+    let secret = a.credentials.secret
+    if (secret === SECRET_MASK && a.key) {
+      secret = (await fetchSecret(`/api/ssl/dns-auths/${a.key}/secrets`, 'secret')) ?? ''
+    }
+    if (seq !== authApplySeq) {
+      return
+    }
+    const acme = editing.value.acme
+    acme.provider = a.provider
+    acme.credentials.id = a.credentials.id
+    acme.credentials.secret = secret
+    acme.credentials.extra = { ...(a.credentials.extra ?? {}) }
+    extra.value = { ...(a.credentials.extra ?? {}) }
+  } catch (e) {
+    if (seq === authApplySeq) {
+      ElMessage.error((e as Error).message)
+      selectedAuthKey.value = ''
+    }
+  } finally {
+    if (seq === authApplySeq) {
+      authApplying.value = false
+    }
+  }
+}
+
+function openAuthManager() {
+  authEditing.value = null
+  authManagerVisible.value = true
+  void loadDNSAuths()
+}
+
+// startAuthEdit 打开新增或编辑表单；新增时沿用当前证书的服务商，减少一次选择。
+function startAuthEdit(a?: DNSAuth) {
+  const src: DNSAuth = a
+    ? JSON.parse(JSON.stringify(a))
+    : { name: '', enable: true, provider: editing.value.acme.provider || 'alidns', credentials: { id: '', secret: '', extra: {} } }
+  authEditing.value = src
+  authExtra.value = { ...(src.credentials.extra ?? {}) }
+  void nextTick(() => authFormRef.value?.clearValidate())
+}
+
+function onAuthProviderChange() {
+  authExtra.value = {}
+}
+
+async function saveAuth() {
+  if (!authEditing.value || !(await validateForm(authFormRef.value))) {
+    return
+  }
+  authEditing.value.credentials.extra = { ...authExtra.value }
+  const key = authEditing.value.key
+  const old = key ? dnsAuths.value.find((x) => x.key === key) : undefined
+  const body: DNSAuth = { ...authEditing.value, enable: true }
+  // 修改会改变填入内容的字段时，证书表单里的旧值需要重新选择才能同步；只改名称时保留选中状态
+  const changed =
+    !!old &&
+    (old.provider !== body.provider ||
+      (old.credentials.id ?? '') !== (body.credentials.id ?? '') ||
+      !sameExtra(old.credentials.extra, body.credentials.extra) ||
+      (body.credentials.secret !== SECRET_MASK && body.credentials.secret !== old.credentials.secret))
+  authSaving.value = true
+  try {
+    const payload = { ...body }
+    delete payload.key
+    if (key) {
+      await api.put(`/api/ssl/dns-auths/${key}`, payload)
+    } else {
+      await api.post('/api/ssl/dns-auths', payload)
+    }
+    await loadDNSAuths()
+    if (key && changed && selectedAuthKey.value === key) {
+      selectedAuthKey.value = ''
+      ElMessage.info(t('ssl.dnsAuthReselect'))
+    }
+    authEditing.value = null
+    ElMessage.success(t('ssl.dnsAuthSaved'))
+  } catch (e) {
+    ElMessage.error((e as Error).message)
+  } finally {
+    authSaving.value = false
+  }
+}
+
+async function removeAuth(a: DNSAuth) {
+  if (!a.key) {
+    return
+  }
+  try {
+    await api.del(`/api/ssl/dns-auths/${a.key}`)
+    if (selectedAuthKey.value === a.key) {
+      selectedAuthKey.value = ''
+    }
+    await loadDNSAuths()
+    ElMessage.success(t('common.deleted'))
+  } catch (e) {
+    ElMessage.error((e as Error).message)
+  }
+}
+
 // deployNow 立即部署到全部启用的目标，逐个提示结果
 async function deployNow(c: CertView) {
   deploying.value = c.key
@@ -796,7 +1031,11 @@ async function load() {
 
 // openEditor 打开编辑框：copy 为 true 时以 row 为模板新建副本
 function openEditor(row?: CertView, copy = false) {
+  // 取消尚未完成的认证参数填入，避免异步返回后写入新打开的表单
+  authApplySeq++
+  authApplying.value = false
   copyFrom.value = null
+  selectedAuthKey.value = ''
   if (row) {
     const { info: _i, state: _s, ...cert } = row
     editing.value = JSON.parse(JSON.stringify(cert))
@@ -830,6 +1069,14 @@ function openEditor(row?: CertView, copy = false) {
   extra.value = { ...(editing.value.acme.credentials.extra ?? {}) }
   advOpen.value = advCount.value > 0
   editorVisible.value = true
+  // 已有证书按服务商、ID 与扩展参数反推认证参数；新证书不自动选中
+  if (row) {
+    void loadDNSAuths().then(() => {
+      if (editorVisible.value && !selectedAuthKey.value) {
+        matchAuthProfile(editing.value)
+      }
+    })
+  }
   void nextTick(() => formRef.value?.clearValidate())
 }
 
@@ -942,6 +1189,7 @@ onMounted(async () => {
   loadRenew()
   loadTargets()
   loadFnOS()
+  void loadDNSAuths()
   try {
     providers.value = await api.get<ProviderMeta[]>('/api/ssl/providers')
   } catch {
@@ -1056,6 +1304,40 @@ watch(
   font-size: 12px;
   color: var(--el-color-warning);
 }
+.auth-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.auth-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--g-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.auth-main {
+  min-width: 0;
+}
+.auth-name {
+  font-weight: 500;
+  word-break: break-all;
+}
+.auth-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
 .form-help.warn {
   color: var(--el-color-warning);
 }
@@ -1102,6 +1384,10 @@ watch(
     width: auto;
     flex: 1;
     min-width: 120px;
+  }
+  .auth-row {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>

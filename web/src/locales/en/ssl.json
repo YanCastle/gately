@@ -169,5 +169,17 @@
   "filterPlaceholder": "Search remark, group, domain",
   "copyReissue": "The copy does not include the original's certificate. After saving, a certificate is issued or read again using the copy's settings.",
   "copyDeploysOff": "Deploy targets are disabled: the copy could write to the same files as the original certificate. Enable them after checking the file names do not clash.",
-  "testScriptHelp": "Runs the script once with the same environment variables used after the certificate files are updated (no need to save first), to confirm it works."
+  "testScriptHelp": "Runs the script once with the same environment variables used after the certificate files are updated (no need to save first), to confirm it works.",
+  "dnsAuthProfile": "Credentials",
+  "dnsAuthProfilePlaceholder": "Select saved DNS credentials",
+  "dnsAuthProfileHelp": "Selecting fills the provider, ID, secret and extra fields; you can still edit them",
+  "dnsAuthManage": "DNS credentials",
+  "dnsAuthEmpty": "No saved DNS credentials yet",
+  "dnsAuthNamePlaceholder": "e.g. Alibaba Cloud main account",
+  "dnsAuthNameRequired": "Name is required",
+  "dnsAuthDeleteConfirm": "Certificates already using these credentials are not affected; select them again to reuse.",
+  "dnsAuthSaved": "Credentials saved",
+  "dnsAuthReselect": "Credentials updated; select them again to fill in the new secret",
+  "dnsAuthProfileNote": "The certificate stores the filled values; after editing the credentials, select them again to update the certificate",
+  "dnsAuthManageHelp": "Saved credentials can be selected while editing a certificate"
 }

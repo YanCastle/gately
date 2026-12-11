@@ -169,5 +169,17 @@
   "filterPlaceholder": "備考・グループ・ドメインで検索",
   "copyReissue": "コピーには元の証明書は含まれません。保存後、コピーの設定で証明書を改めて発行または読み込みます。",
   "copyDeploysOff": "デプロイ先は無効にしました。コピーが元の証明書と同じファイルに書き込む可能性があるため、ファイル名が重複しないことを確認してから有効にしてください。",
-  "testScriptHelp": "証明書ファイル更新後と同じ環境変数でスクリプトを 1 回実行し（保存不要）、正しく動作するか確認します。"
+  "testScriptHelp": "証明書ファイル更新後と同じ環境変数でスクリプトを 1 回実行し（保存不要）、正しく動作するか確認します。",
+  "dnsAuthProfile": "認証情報",
+  "dnsAuthProfilePlaceholder": "保存済みの DNS 認証情報を選択",
+  "dnsAuthProfileHelp": "選択するとプロバイダー、ID、Secret、拡張項目が自動入力されます。手動で変更できます",
+  "dnsAuthManage": "DNS 認証情報",
+  "dnsAuthEmpty": "保存済みの DNS 認証情報はまだありません",
+  "dnsAuthNamePlaceholder": "例：Alibaba Cloud メインアカウント",
+  "dnsAuthNameRequired": "名前を入力してください",
+  "dnsAuthDeleteConfirm": "既にこの認証情報を使っている証明書は影響を受けません。再利用するには再度選択してください。",
+  "dnsAuthSaved": "認証情報を保存しました",
+  "dnsAuthReselect": "認証情報を更新しました。再度選択すると新しい Secret が入力されます",
+  "dnsAuthProfileNote": "証明書には入力後の値が保存されます。認証情報を変更した後は再選択すると更新されます",
+  "dnsAuthManageHelp": "保存した認証情報は証明書の編集時に選択できます"
 }

@@ -169,5 +169,17 @@
   "filterPlaceholder": "搜索备注、分组、域名",
   "copyReissue": "副本不带模板的证书，保存后会按副本的设置重新申请或读取证书。",
   "copyDeploysOff": "部署目标已停用：副本可能写到与原证书相同的文件，确认文件名不冲突后再启用。",
-  "testScriptHelp": "按证书文件更新后相同的环境变量执行一次脚本（不必先保存），确认脚本能正常工作。"
+  "testScriptHelp": "按证书文件更新后相同的环境变量执行一次脚本（不必先保存），确认脚本能正常工作。",
+  "dnsAuthProfile": "认证参数",
+  "dnsAuthProfilePlaceholder": "选择已保存的 DNS 认证参数",
+  "dnsAuthProfileHelp": "选择后自动填入服务商、ID、Secret 与扩展参数，仍可手动修改",
+  "dnsAuthManage": "DNS 认证参数",
+  "dnsAuthEmpty": "还没有保存的 DNS 认证参数",
+  "dnsAuthNamePlaceholder": "例如：阿里云主账号",
+  "dnsAuthNameRequired": "请填写名称",
+  "dnsAuthDeleteConfirm": "删除后，已使用该参数的证书不受影响；再次使用需要重新选择。",
+  "dnsAuthSaved": "认证参数已保存",
+  "dnsAuthReselect": "认证参数已更新，请重新选择以填入新密钥",
+  "dnsAuthProfileNote": "证书保存填入后的值；修改认证参数后需重新选择才会更新证书",
+  "dnsAuthManageHelp": "这里保存的凭据可在证书编辑时直接选择填入"
 }

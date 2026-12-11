@@ -169,5 +169,17 @@
   "filterPlaceholder": "Notiz, Gruppe, Domain suchen",
   "copyReissue": "Die Kopie enthält nicht das Zertifikat des Originals. Nach dem Speichern wird mit den Einstellungen der Kopie erneut ein Zertifikat ausgestellt oder eingelesen.",
   "copyDeploysOff": "Bereitstellungsziele sind deaktiviert: Die Kopie könnte in dieselben Dateien wie das Originalzertifikat schreiben. Aktivieren Sie sie, nachdem Sie geprüft haben, dass sich die Dateinamen nicht überschneiden.",
-  "testScriptHelp": "Führt das Skript einmal mit denselben Umgebungsvariablen wie nach einer Aktualisierung der Zertifikatsdateien aus (ohne vorher zu speichern), um zu prüfen, ob es funktioniert."
+  "testScriptHelp": "Führt das Skript einmal mit denselben Umgebungsvariablen wie nach einer Aktualisierung der Zertifikatsdateien aus (ohne vorher zu speichern), um zu prüfen, ob es funktioniert.",
+  "dnsAuthProfile": "Anmeldedaten",
+  "dnsAuthProfilePlaceholder": "Gespeicherte DNS-Anmeldedaten wählen",
+  "dnsAuthProfileHelp": "Die Auswahl füllt Anbieter, ID, Secret und Zusatzfelder aus; sie bleiben editierbar",
+  "dnsAuthManage": "DNS-Anmeldedaten",
+  "dnsAuthEmpty": "Noch keine DNS-Anmeldedaten gespeichert",
+  "dnsAuthNamePlaceholder": "z. B. Alibaba-Cloud-Hauptkonto",
+  "dnsAuthNameRequired": "Name ist erforderlich",
+  "dnsAuthDeleteConfirm": "Bereits verwendende Zertifikate sind nicht betroffen; zum Wiederverwenden erneut auswählen.",
+  "dnsAuthSaved": "Anmeldedaten gespeichert",
+  "dnsAuthReselect": "Anmeldedaten aktualisiert; erneut auswählen, um das neue Secret zu übernehmen",
+  "dnsAuthProfileNote": "Das Zertifikat speichert die eingefüllten Werte; nach Änderungen erneut auswählen, um es zu aktualisieren",
+  "dnsAuthManageHelp": "Gespeicherte Anmeldedaten können beim Bearbeiten eines Zertifikats ausgewählt werden"
 }

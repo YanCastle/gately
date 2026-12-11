@@ -169,5 +169,17 @@
   "filterPlaceholder": "Buscar observação, grupo, domínio",
   "copyReissue": "A cópia não inclui o certificado do original. Ao salvar, um certificado é emitido ou lido novamente com as configurações da cópia.",
   "copyDeploysOff": "Os destinos de implantação estão desativados: a cópia pode gravar nos mesmos arquivos do certificado original. Ative-os depois de verificar que os nomes de arquivo não coincidem.",
-  "testScriptHelp": "Executa o script uma vez com as mesmas variáveis de ambiente usadas após a atualização dos arquivos do certificado (sem precisar salvar), para confirmar que funciona."
+  "testScriptHelp": "Executa o script uma vez com as mesmas variáveis de ambiente usadas após a atualização dos arquivos do certificado (sem precisar salvar), para confirmar que funciona.",
+  "dnsAuthProfile": "Credenciais",
+  "dnsAuthProfilePlaceholder": "Selecione credenciais DNS salvas",
+  "dnsAuthProfileHelp": "Selecionar preenche o provedor, ID, segredo e campos extras; você ainda pode editá-los",
+  "dnsAuthManage": "Credenciais DNS",
+  "dnsAuthEmpty": "Ainda não há credenciais DNS salvas",
+  "dnsAuthNamePlaceholder": "ex.: conta principal da Alibaba Cloud",
+  "dnsAuthNameRequired": "O nome é obrigatório",
+  "dnsAuthDeleteConfirm": "Certificados que já usam estas credenciais não são afetados; selecione-as novamente para reutilizar.",
+  "dnsAuthSaved": "Credenciais salvas",
+  "dnsAuthReselect": "Credenciais atualizadas; selecione-as novamente para preencher o novo segredo",
+  "dnsAuthProfileNote": "O certificado guarda os valores preenchidos; após editar as credenciais, selecione-as novamente para atualizar",
+  "dnsAuthManageHelp": "As credenciais salvas podem ser selecionadas ao editar um certificado"
 }
