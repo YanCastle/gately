@@ -48,7 +48,7 @@
   "timeoutWrite": "写出响应",
   "clientTimeoutsHelp": "0 为默认 60 秒。只在一次读取或写出卡住时计时，数据持续传输的上传下载、等待后端处理以及 WebSocket 等长连接不受影响；用于断开极慢发送或读取的访客，读取请求体超时返回 408",
   "compress": "压缩",
-  "compressHelp": "文本类响应启用 br / gzip（后端已压缩的响应不会重复压缩）",
+  "compressHelp": "文本类响应启用 br / gzip（后端已压缩的响应不会重复压缩）；静态文件优先使用同目录的 .br / .gz 预压缩文件，源文件更新后自动重建",
   "rateLimit": "限流",
   "perClientIp": "按客户端 IP",
   "requestRate": "请求速率",

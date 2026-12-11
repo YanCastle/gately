@@ -34,8 +34,9 @@ func Compressible(contentType string) bool {
 	return false
 }
 
-// Negotiate 根据 Accept-Encoding 选择 br 或 gzip，不支持时返回空串。
-func Negotiate(accept string) string {
+// Encodings 返回客户端可接受的压缩编码，按服务端优先级排列：br 优先，其次 gzip。
+// 供预压缩文件探测使用：br 不可用（没有 .br 文件）时可以继续尝试 gzip。
+func Encodings(accept string) []string {
 	var br, gz bool
 	for _, part := range strings.Split(accept, ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
@@ -52,11 +53,20 @@ func Negotiate(accept string) string {
 			gz = true
 		}
 	}
-	switch {
-	case br:
-		return "br"
-	case gz:
-		return "gzip"
+	var encs []string
+	if br {
+		encs = append(encs, "br")
+	}
+	if gz {
+		encs = append(encs, "gzip")
+	}
+	return encs
+}
+
+// Negotiate 根据 Accept-Encoding 选择 br 或 gzip，不支持时返回空串。
+func Negotiate(accept string) string {
+	if encs := Encodings(accept); len(encs) > 0 {
+		return encs[0]
 	}
 	return ""
 }
@@ -96,11 +106,23 @@ func (c *compressWriter) decide(status int, sniff []byte) {
 	c.active = true
 	h.Del("Content-Length")
 	h.Set("Content-Encoding", c.enc)
-	h.Add("Vary", "Accept-Encoding")
+	addVary(h, "Accept-Encoding")
 	// 压缩后内容变化，强校验 ETag 不再适用
 	if et := h.Get("Etag"); et != "" && !strings.HasPrefix(et, "W/") {
 		h.Set("Etag", "W/"+et)
 	}
+}
+
+// addVary 追加 Vary 值，已有的不重复添加。
+func addVary(h http.Header, value string) {
+	for _, v := range h.Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), value) {
+				return
+			}
+		}
+	}
+	h.Add("Vary", value)
 }
 
 func (c *compressWriter) WriteHeader(code int) {

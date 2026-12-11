@@ -10,6 +10,38 @@ import (
 	"testing"
 )
 
+// Encodings 返回按优先级排列的可用编码，供预压缩文件探测；Negotiate 取第一个。
+func TestEncodings(t *testing.T) {
+	for _, tc := range []struct {
+		accept string
+		want   []string
+	}{
+		{"", nil},
+		{"identity", nil},
+		{"gzip", []string{"gzip"}},
+		{"br, gzip", []string{"br", "gzip"}},
+		{"gzip, br", []string{"br", "gzip"}},
+		{"br;q=0, gzip", []string{"gzip"}},
+		{"gzip;q=0, br", []string{"br"}},
+		{"*", []string{"gzip"}},
+		{"br;q=0, *", []string{"gzip"}},
+		{"deflate", nil},
+	} {
+		got := Encodings(tc.accept)
+		if len(got) != len(tc.want) {
+			t.Fatalf("Encodings(%q) = %v，期望 %v", tc.accept, got, tc.want)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Fatalf("Encodings(%q) = %v，期望 %v", tc.accept, got, tc.want)
+			}
+		}
+		if n := Negotiate(tc.accept); (len(tc.want) > 0 && n != tc.want[0]) || (len(tc.want) == 0 && n != "") {
+			t.Fatalf("Negotiate(%q) = %q，期望 %v", tc.accept, n, tc.want)
+		}
+	}
+}
+
 // 上游已经是 gzip 且客户端只接受 gzip 时应原样透传，不能再压一层。
 func TestKeepUpstreamEncoding(t *testing.T) {
 	var buf bytes.Buffer

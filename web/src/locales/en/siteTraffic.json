@@ -48,7 +48,7 @@
   "timeoutWrite": "Response",
   "clientTimeoutsHelp": "0 uses the default of 60 seconds. Only a single read or write that stalls is timed, so uploads and downloads that keep moving, waiting for the backend and long-lived connections such as WebSocket are not affected; it drops visitors that send or read extremely slowly, and a request body timeout returns 408",
   "compress": "Compression",
-  "compressHelp": "Enable br / gzip for text responses (responses already compressed by the backend are not compressed again)",
+  "compressHelp": "Enable br / gzip for text responses (responses already compressed by the backend are not compressed again); static files use .br / .gz files next to them and rebuild them when the source changes",
   "rateLimit": "Rate limiting",
   "perClientIp": "Per client IP",
   "requestRate": "Request rate",

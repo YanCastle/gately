@@ -48,7 +48,7 @@
   "timeoutWrite": "Resposta",
   "clientTimeoutsHelp": "0 usa o padrão de 60 segundos. Só uma leitura ou escrita travada é cronometrada, então uploads e downloads em andamento, a espera pelo backend e conexões longas como WebSocket não são afetados. Desconecta visitantes que enviam ou leem de forma extremamente lenta; esgotar o corpo da requisição retorna 408",
   "compress": "Compressão",
-  "compressHelp": "Ativa br / gzip para respostas de texto (respostas já comprimidas pelo backend não são comprimidas novamente)",
+  "compressHelp": "Ativa br / gzip para respostas de texto (respostas já comprimidas pelo backend não são comprimidas novamente); arquivos estáticos usam os .br / .gz do mesmo diretório e são recriados quando o arquivo original muda",
   "rateLimit": "Limitação de taxa",
   "perClientIp": "Por IP de cliente",
   "requestRate": "Taxa de requisições",

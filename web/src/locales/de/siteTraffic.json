@@ -48,7 +48,7 @@
   "timeoutWrite": "Antwort",
   "clientTimeoutsHelp": "0 verwendet den Standard von 60 Sekunden. Gemessen wird nur ein einzelnes Lesen oder Schreiben, das hängt; laufende Uploads und Downloads, das Warten auf das Backend und langlebige Verbindungen wie WebSocket sind nicht betroffen. Besucher, die extrem langsam senden oder lesen, werden getrennt; ein Timeout beim Anfrage-Body liefert 408",
   "compress": "Komprimierung",
-  "compressHelp": "br / gzip für Textantworten aktivieren (bereits vom Backend komprimierte Antworten werden nicht erneut komprimiert)",
+  "compressHelp": "br / gzip für Textantworten aktivieren (bereits vom Backend komprimierte Antworten werden nicht erneut komprimiert); statische Dateien nutzen vorhandene .br-/.gz-Dateien im selben Verzeichnis und werden nach Änderungen der Quelldatei neu erstellt",
   "rateLimit": "Ratenbegrenzung",
   "perClientIp": "Pro Client-IP",
   "requestRate": "Anfragerate",

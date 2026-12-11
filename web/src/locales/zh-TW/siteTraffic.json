@@ -48,7 +48,7 @@
   "timeoutWrite": "寫出回應",
   "clientTimeoutsHelp": "0 為預設 60 秒。只在一次讀取或寫出卡住時計時，資料持續傳輸的上傳下載、等待後端處理以及 WebSocket 等長連線不受影響；用於中斷極慢傳送或讀取的訪客，讀取請求本文逾時回傳 408",
   "compress": "壓縮",
-  "compressHelp": "文字類回應啟用 br / gzip（後端已壓縮的回應不會重複壓縮）",
+  "compressHelp": "文字類回應啟用 br / gzip（後端已壓縮的回應不會重複壓縮）；靜態檔案優先使用同目錄的 .br / .gz 預壓縮檔案，來源檔案更新後自動重建",
   "rateLimit": "限流",
   "perClientIp": "依用戶端 IP",
   "requestRate": "請求速率",

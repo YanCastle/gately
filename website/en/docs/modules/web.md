@@ -590,6 +590,7 @@ Compression can be enabled for reverse proxy, static file and fixed text sites (
 - Responses whose declared `Content-Length` is below 256 bytes are left as they are;
 - Responses that already have a `Content-Encoding` are left as they are; WebSocket upgrade requests pass straight through;
 - After compression, strong ETags are converted to weak ETags.
+- Static files use `.br` / `.gz` files in the same directory when present (`br` first): a cache that is missing or older than the source is generated on demand, and a failed generation (for example a read-only directory) falls back to on-the-fly compression. Files smaller than 256 bytes are neither cached nor compressed; files larger than 16 MiB are not cached and are compressed on the fly. Cache files live next to the source and are recreated on the next request after deletion.
 
 ### Per-IP rate limiting
 
