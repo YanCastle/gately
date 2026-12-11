@@ -169,5 +169,17 @@
   "filterPlaceholder": "Rechercher remarque, groupe, domaine",
   "copyReissue": "La copie n'inclut pas le certificat de l'original. Après l'enregistrement, un certificat est émis ou relu selon les paramètres de la copie.",
   "copyDeploysOff": "Les cibles de déploiement sont désactivées : la copie pourrait écrire dans les mêmes fichiers que le certificat d'origine. Activez-les après avoir vérifié que les noms de fichiers ne se chevauchent pas.",
-  "testScriptHelp": "Exécute le script une fois avec les mêmes variables d'environnement qu'après la mise à jour des fichiers du certificat (sans enregistrer d'abord), pour vérifier qu'il fonctionne."
+  "testScriptHelp": "Exécute le script une fois avec les mêmes variables d'environnement qu'après la mise à jour des fichiers du certificat (sans enregistrer d'abord), pour vérifier qu'il fonctionne.",
+  "dnsAuthProfile": "Identifiants",
+  "dnsAuthProfilePlaceholder": "Sélectionner des identifiants DNS enregistrés",
+  "dnsAuthProfileHelp": "La sélection remplit le fournisseur, l’ID, le secret et les champs supplémentaires ; ils restent modifiables",
+  "dnsAuthManage": "Identifiants DNS",
+  "dnsAuthEmpty": "Aucun identifiant DNS enregistré",
+  "dnsAuthNamePlaceholder": "ex. compte principal Alibaba Cloud",
+  "dnsAuthNameRequired": "Le nom est obligatoire",
+  "dnsAuthDeleteConfirm": "Les certificats qui utilisent déjà ces identifiants ne sont pas affectés ; sélectionnez-les à nouveau pour les réutiliser.",
+  "dnsAuthSaved": "Identifiants enregistrés",
+  "dnsAuthReselect": "Identifiants mis à jour ; sélectionnez-les à nouveau pour appliquer le nouveau secret",
+  "dnsAuthProfileNote": "Le certificat conserve les valeurs remplies ; après modification des identifiants, sélectionnez-les à nouveau pour le mettre à jour",
+  "dnsAuthManageHelp": "Les identifiants enregistrés peuvent être sélectionnés lors de la modification d’un certificat"
 }

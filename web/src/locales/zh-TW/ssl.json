@@ -169,5 +169,17 @@
   "filterPlaceholder": "搜尋備註、分組、網域",
   "copyReissue": "副本不帶範本的憑證，儲存後會依副本的設定重新申請或讀取憑證。",
   "copyDeploysOff": "部署目標已停用：副本可能寫到與原憑證相同的檔案，確認檔名不衝突後再啟用。",
-  "testScriptHelp": "按憑證檔案更新後相同的環境變數執行一次腳本（不必先儲存），確認腳本能正常運作。"
+  "testScriptHelp": "按憑證檔案更新後相同的環境變數執行一次腳本（不必先儲存），確認腳本能正常運作。",
+  "dnsAuthProfile": "認證參數",
+  "dnsAuthProfilePlaceholder": "選擇已儲存的 DNS 認證參數",
+  "dnsAuthProfileHelp": "選擇後自動填入服務商、ID、Secret 與擴充參數，仍可手動修改",
+  "dnsAuthManage": "DNS 認證參數",
+  "dnsAuthEmpty": "還沒有儲存的 DNS 認證參數",
+  "dnsAuthNamePlaceholder": "例如：阿里雲主帳號",
+  "dnsAuthNameRequired": "請填寫名稱",
+  "dnsAuthDeleteConfirm": "刪除後，已使用該參數的憑證不受影響；再次使用需要重新選擇。",
+  "dnsAuthSaved": "認證參數已儲存",
+  "dnsAuthReselect": "認證參數已更新，請重新選擇以填入新密鑰",
+  "dnsAuthProfileNote": "憑證儲存填入後的值；修改認證參數後需重新選擇才會更新憑證",
+  "dnsAuthManageHelp": "這裡儲存的憑據可在憑證編輯時直接選擇填入"
 }

@@ -684,6 +684,23 @@ func (m *Module) viewLocked(c *Cert) any {
 	return v
 }
 
+// viewDNSAuthLocked 返回认证参数，密钥脱敏；查看明文走 secrets 接口。
+func (m *Module) viewDNSAuthLocked(a *DNSAuth) any {
+	v := *a
+	v.Credentials.Secret = crud.Mask(v.Credentials.Secret)
+	return v
+}
+
+// checkDNSAuthNameLocked 要求认证参数名称唯一（不区分大小写）。
+func (m *Module) checkDNSAuthNameLocked(a *DNSAuth) error {
+	for i := range m.cfg.DNSAuths {
+		if m.cfg.DNSAuths[i].Key != a.Key && strings.EqualFold(strings.TrimSpace(m.cfg.DNSAuths[i].Name), a.Name) {
+			return fmt.Errorf("名称 %q 已存在", a.Name)
+		}
+	}
+	return nil
+}
+
 // copyCert 复制证书配置：DNS 凭据密钥与 EAB HMAC 为占位符时沿用模板的值。
 // 上传的证书内容就是配置本身，私钥为占位符时同样沿用；ACME 与文件来源的证书内容由系统签发或读取，
 // 副本清空后重新签发或读取，避免把模板的证书带到可能已改成其他域名的副本上。部署记录一并清空，副本首次生效时会重新部署。
@@ -798,6 +815,32 @@ func (m *Module) Routes(r module.Router) {
 		},
 	}
 	certs.Register(r, "/certs")
+
+	// DNS 认证参数库：独立于证书保存，证书编辑时选择后填入现有的 Provider/Credentials 字段，
+	// 不参与签发逻辑。密钥在列表中脱敏，查看明文与证书密钥一样走 secrets 接口。
+	dnsAuths := &crud.Collection[DNSAuth]{
+		Mu:      &m.mu,
+		Items:   &m.cfg.DNSAuths,
+		Save:    m.saveLocked,
+		Key:     func(a *DNSAuth) *string { return &a.Key },
+		Enabled: func(a *DNSAuth) *bool { return &a.Enable },
+		Validate: func(a *DNSAuth) error {
+			return a.Validate()
+		},
+		Check: m.checkDNSAuthNameLocked,
+		Merge: func(old, updated *DNSAuth) {
+			crud.KeepSecret(old.Credentials.Secret, &updated.Credentials.Secret)
+		},
+		Copy: func(src, dst *DNSAuth) {
+			crud.KeepSecret(src.Credentials.Secret, &dst.Credentials.Secret)
+		},
+		View: m.viewDNSAuthLocked,
+		Secrets: func(a *DNSAuth) map[string]string {
+			return map[string]string{"secret": a.Credentials.Secret}
+		},
+	}
+	dnsAuths.Register(r, "/dns-auths")
+
 	r.HandleFunc("POST /certs/{key}/renew", m.handleRenew)
 	r.HandleFunc("GET /certs/{key}/download", m.handleDownload)
 	r.HandleFunc("POST /certs/{key}/deploy", m.handleDeploy)

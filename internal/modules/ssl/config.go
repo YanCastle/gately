@@ -139,6 +139,35 @@ type Cert struct {
 	IssuedProfile string `json:"issuedProfile,omitempty"`
 }
 
+// DNSAuth 是保存的 DNS 服务商认证参数，供证书申请时选择填入。
+// 证书仍保存自己的 Provider/Credentials，签发逻辑不读取这里的数据。
+type DNSAuth struct {
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Enable bool   `json:"enable"`
+	// Provider 为 dnsprovider 注册名，例如 alidns、cloudflare
+	Provider    string                  `json:"provider"`
+	Credentials dnsprovider.Credentials `json:"credentials"`
+}
+
+// Validate 校验认证参数；凭据由服务商工厂做本地校验，不发起网络请求。
+func (a *DNSAuth) Validate() error {
+	a.Name = strings.TrimSpace(a.Name)
+	if a.Name == "" {
+		return errors.New("请填写名称")
+	}
+	a.Provider = strings.TrimSpace(a.Provider)
+	if !dnsprovider.SupportsTXT(a.Provider) {
+		return fmt.Errorf("DNS 服务商 %q 不支持 ACME DNS 验证", a.Provider)
+	}
+	if _, err := dnsprovider.New(a.Provider, a.Credentials, nil); err != nil {
+		return fmt.Errorf("DNS 认证参数无效: %w", err)
+	}
+	// 认证参数只用于选择填入，没有单独的启停语义，保存即启用
+	a.Enable = true
+	return nil
+}
+
 // Account 是缓存的 ACME 账户，按 CA 地址与邮箱区分。
 type Account struct {
 	Email        string `json:"email"`
@@ -163,6 +192,8 @@ type fileConfig struct {
 	Settings Settings           `json:"settings"`
 	Certs    []Cert             `json:"certs"`
 	Accounts map[string]Account `json:"accounts,omitempty"`
+	// DNSAuths 为保存的 DNS 服务商认证参数，与证书配置分开存放
+	DNSAuths []DNSAuth `json:"dnsAuths,omitempty"`
 }
 
 // maxShortLivedRenewHours 为短期证书续签提前小时数上限，约为 Let's Encrypt 短期证书有效期的一半
