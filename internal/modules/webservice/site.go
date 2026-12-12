@@ -92,7 +92,7 @@ type siteHandler struct {
 	// inner 为不经过 WAF 的跨域 → 认证 → 站点处理器，带本实例管理员登录态的请求走这里（见 ServeHTTP）
 	inner http.Handler
 	pool  *pool
-	// locations 为按路径前缀分流的子后端（最长前缀在前）
+	// locations 为按路径前缀分流的子处理器（反向代理或静态文件，最长前缀在前）
 	locations []*locationHandler
 	// userRoutes 为按认证用户分流的后端，顺序与配置一致
 	userRoutes []*userRouteHandler
@@ -282,6 +282,13 @@ func buildSiteHandlerShared(s Site, log *logbuf.Logger, auth *authenticator, waf
 		})
 	case TypeStatic:
 		h.handler = h.newStatic(s)
+		// 静态文件站点同样可以按路径分流：未命中规则的请求使用站点目录，命中的走反向代理或另一个目录
+		if len(s.Locations) > 0 {
+			if err := h.buildLocations(); err != nil {
+				return nil, err
+			}
+			h.handler = h.dispatchLocations(h.locations, h.handler)
+		}
 	case TypePanel:
 		h.handler = h.newPanel(s)
 	case TypeText:
@@ -684,6 +691,12 @@ func (rt *upstreamRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 // newProxy 创建反向代理处理器，s 为生效的站点配置（分路径规则会传入合并后的配置），p 为其后端集合。
 // strip 非空时在转发前去掉该路径前缀（分路径后端的 stripPrefix）。
 func (h *siteHandler) newProxy(s Site, p *pool, strip string) http.Handler {
+	// 配置未经校验（手工编辑配置文件）时可能没有后端：返回 502，不在选择后端时崩溃
+	if len(p.ups) == 0 {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeErrorPage(h.errPage, w, r, http.StatusBadGateway, "无法连接到后端服务", "站点没有可用的后端服务，请检查站点配置。")
+		})
+	}
 	// target 把发往后端的请求指向 up：URL 改为后端地址，按设置保留访客的 Host，按设置用访问域名作 SNI
 	target := func(pr *httputil.ProxyRequest, up *upstream) {
 		pr.SetURL(up.url)

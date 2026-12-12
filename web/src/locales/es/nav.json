@@ -23,6 +23,10 @@
       "title": "Enrutamiento por protocolo",
       "desc": "Comparte puertos por protocolo, SNI y Host, en lugar de sslh y el enrutamiento SNI de haproxy"
     },
+    "proxy": {
+      "title": "Proxy directo",
+      "desc": "Proxy directo SOCKS5 y HTTP con enrutamiento por reglas"
+    },
     "ddns": {
       "title": "DNS dinámico",
       "desc": "Actualiza los registros DNS automáticamente cuando cambia tu IP pública"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "Acerca de"
+    },
+    "bastion": {
+      "title": "Bastión SSH",
+      "desc": "Gestiona hosts de backend, cuentas del bastión y registros de acceso SSH"
     }
   },
   "tabs": {

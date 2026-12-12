@@ -458,20 +458,48 @@ With a GeoIP database imported, the admin UI shows where an IP address is locate
 
 ## Path backends
 
-For a reverse proxy site, send requests under a path prefix to other backends, like nginx `location /api/ { proxy_pass ...; }`. Add them under "Path backends" on the "Basic" page of the site editor.
+Give requests under a path prefix their own handling, like an nginx `location` block. Add them under "Path backends" on the "Basic" page of the site editor. Each rule has a type:
+
+- **Reverse proxy** (default): send matching requests to this rule's backends;
+- **Static files**: return matching requests as files from this rule's directory.
+
+Both reverse proxy sites and static file sites can have path rules. On a reverse proxy site, requests that match no rule go to the site's backends; on a static file site, requests that match no rule are served from the site's static directory. Reverse proxy rules and static file rules can be used on either site type; a reverse proxy rule on a static file site must specify its own backends because a static file site has no site backends to inherit.
+
+### Reverse proxy rules
 
 | Field | Description |
 | --- | --- |
-| `prefix` | A path prefix such as `/api/`. Matching follows path segment boundaries: `/api` and `/api/` both match `/api` and `/api/x`, but not `/apix` |
-| `targets` | The backends for this path, written like the site's backends. When empty, the site's backends are used and only the headers below are added |
-| `requestHeaders` | Request headers added for this path, one `Key: Value` per line. They are applied after the site's headers, and a header with the same name overrides the site's |
+| `prefix` | A path prefix such as `/api/`. Matching follows path segment boundaries: `/api` and `/api/` both match `/api` and `/api/x`, but not `/apix`. Prefixes must be unique within a site |
+| `targets` | The backends for this path, written like the site's backends. Empty on a reverse proxy site uses the site's backends and only adds the headers below; required on a static file site |
+| `requestHeaders` | Request headers added for this path, one `Key: Value` per line. They are applied after the site's headers, and a header with the same name overrides the site's. Only applies to reverse proxy rules |
 | `stripPrefix` | When on, the path prefix is removed before forwarding: `/api/zyqd/abc` reaches the backend as `/abc`, the same as nginx `proxy_pass http://backend/;`. A path in the backend address is placed in front of the remaining path; the query string is kept. Off by default |
-| `upstreamH2c` | Whether this path connects to http:// backends over HTTP/2 cleartext (h2c): unset follows the site setting, `true` turns it on, `false` turns it off. When one domain serves both web pages and gRPC (such as NetBird), keep the site setting off and set `true` only on the gRPC paths. A path that follows the site backend and only changes h2c gets its own connections to that same backend |
+| `upstreamH2c` | Whether this path connects to http:// backends over HTTP/2 cleartext (h2c): unset follows the site setting, `true` turns it on, `false` turns it off. When one domain serves both web pages and gRPC (such as NetBird), keep the site setting off and set `true` only on the gRPC paths. A path that follows the site backend and only changes h2c gets its own connections to that same backend; a static file site has no site h2c setting to inherit |
 
-- The longest prefix wins. The path is forwarded unchanged by default; with `stripPrefix` on, the prefix is removed first (the path is normalized for `//`, `.` and `..` before the prefix is removed, so dot segments cannot escape the prefix);
-- When importing nginx, a `proxy_pass` with a URI such as `location /api/ { proxy_pass http://backend/; }` becomes a rule with `stripPrefix` on; the path is forwarded unchanged when the URI equals the prefix or there is no URI;
-- Other settings of the site, such as the Host option, certificate checks, forwarded headers, the PROXY protocol, the load-balancing policy and health checks, apply to every path backend;
-- Compression, rate limiting, caching and rewrites apply to the whole site.
+### Static file rules
+
+| Field | Description |
+| --- | --- |
+| `prefix` | A path prefix, written and matched like a reverse proxy rule, with segment boundaries and longest-prefix-first matching. Prefixes must be unique within a site |
+| Static directory | An absolute path. It cannot be Gately's config directory or inside it; a parent directory containing the config directory is allowed, and the config directory is hidden |
+| Strip prefix `stripPrefix` | Off (default): look up the full request path under the directory, like nginx `location /assets/ { root /data/www; }` where `/assets/a.js` maps to `/data/www/assets/a.js`. On: remove the prefix before lookup, like nginx `alias`, where `/assets/a.js` maps to `/data/www/a.js` |
+| Directory listing | Set for this rule's directory and options; same meaning as "Static files" under [Site types](#site-types) |
+| Extensionless URLs | When a file is missing, also try `path.html` and `path/index.html`, like nginx `try_files $uri $uri.html $uri/index.html` |
+| SPA fallback | When no file is found and the path is not a common static asset, return the directory's `index.html`, like nginx `try_files $uri /index.html`; missing scripts, styles, images and fonts still return 404 |
+| 404 page | A relative path inside the directory, such as `404.html`, returned with status 404 |
+
+The four options above are set individually for each static rule and do not inherit the site-level static file settings. Static rules use the site's response headers, compression, authentication, access control, path rules, error pages and access logs; compression also prefers same-directory `.br` / `.gz` precompressed files. Request headers, h2c, load balancing and other reverse proxy options do not apply to static rules.
+
+### Common uses
+
+1. On a reverse proxy site, serve `/static/` or `/assets/` from a local directory and reverse proxy everything else: like nginx `location /assets/ { alias /data/www/assets/; }` plus a site-level `proxy_pass`.
+2. On a reverse proxy site, add a static rule with prefix `/` to serve the whole site statically, then use a longer prefix such as `/api/` to reverse proxy to a backend; the site backend must still be filled in, but it will not be matched. Like nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`.
+3. On a static file site, reverse proxy `/api/` to a backend so the frontend files and API share one domain: like nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`. This reverse proxy rule must specify a backend.
+
+The longest prefix wins. Reverse proxy rules forward the normalized path unchanged by default; with `stripPrefix` on, the prefix is removed first (the path is normalized for `//`, `.` and `..` before the prefix is removed, so dot segments cannot escape the prefix).
+
+Other site settings, such as the Host option, certificate checks, forwarded headers, the PROXY protocol, the load-balancing policy and health checks, apply to reverse proxy rules; compression, rate limiting, caching and rewrites apply to the whole site. When importing nginx, only site-level `root` / `alias` static directories are currently supported: location-level `root` / `alias` directives are not imported as static rules. A `proxy_pass` with a URI still becomes a reverse proxy rule with `stripPrefix` on.
+
+Validation on save: a static rule's directory must be absolute and cannot be the config directory; a reverse proxy rule on a reverse proxy site with no backends still requires request headers or strip-prefix to be enabled (unchanged behavior); a reverse proxy rule on a static file site must specify backends; path prefixes must be unique within a site.
 
 ## Route by user {#user-routes}
 
@@ -795,7 +823,7 @@ Except for `gately_listener_requests_total`, metrics carry the labels `listener`
 - Preview first: sites are grouped by listening port, each with its type, backend or directory, source file and line number, plus anything that needs attention (directives using variables, regex locations, domains without a certificate, and so on). Sites that cannot be converted come with the reason;
 - Sites on the same port are merged into the existing listener, otherwise a new listener is created; domains that already exist are skipped, so importing again is safe;
 - Imports are disabled by default, so you can run alongside nginx and review them one by one before enabling. Tick "Enable right after import" to apply them immediately (a new listener fails to start while nginx still holds the same port);
-- What is converted: `proxy_pass` (including upstream weights, backup servers and load-balancing policies), `root` / `alias` static directories (`autoindex`, `try_files $uri.html`, `error_page 404`), `return` redirects and fixed content, whole-site `rewrite` redirects, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, location-level path backends, access control and redirects, and `listen ... proxy_protocol` and `quic`;
+- What is converted: `proxy_pass` (including upstream weights, backup servers and load-balancing policies), site-level `root` / `alias` static directories (`autoindex`, `try_files $uri.html`, `error_page 404`), `return` redirects and fixed content, whole-site `rewrite` redirects, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, location-level reverse proxy path backends, access control and redirects, and `listen ... proxy_protocol` and `quic`. Location-level `root` / `alias` directives are not currently imported as path static rules;
 - `proxy_connect_timeout` and `proxy_read_timeout` become the site's [connect and response header timeouts](#backend-timeouts); a value in location / takes precedence over the server level, and values above the limit are imported at the limit. Different values in other locations are not imported, and the preview says so;
 - `client_body_timeout` and `send_timeout` become the site's [visitor timeouts](#client-timeouts), for every site type;
 - `auth_request` becomes forward auth: the auth endpoint comes from the `proxy_pass` of the auth subrequest location (`set` variables are supported) and the login redirect from `error_page 401 =302`, so common Authelia setups convert directly. When it is enabled only in some locations, the site's "Authentication scope" is limited to those paths, which become path rules set to "Authentication required";

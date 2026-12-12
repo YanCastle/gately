@@ -34,6 +34,7 @@ import {
   ShieldBan,
   ShieldCheck,
   ShieldHalf,
+  Shield,
   Split,
   SquareTerminal,
   UserCog,
@@ -89,6 +90,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { path: '/portforward', titleKey: 'nav.items.portforward.title', icon: ArrowLeftRight, moduleId: 'portforward', descKey: 'nav.items.portforward.desc' },
       { path: '/protoroute', titleKey: 'nav.items.protoroute.title', icon: Split, moduleId: 'protoroute', descKey: 'nav.items.protoroute.desc' },
+      { path: '/proxy', titleKey: 'nav.items.proxy.title', icon: Network, moduleId: 'proxy', descKey: 'nav.items.proxy.desc' },
       { path: '/ddns', titleKey: 'nav.items.ddns.title', icon: Globe, moduleId: 'ddns', descKey: 'nav.items.ddns.desc' },
     ],
   },
@@ -97,6 +99,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { path: '/guard', titleKey: 'nav.items.guard.title', icon: ShieldBan, moduleId: 'guard', descKey: 'nav.items.guard.desc' },
       { path: '/knock', titleKey: 'nav.items.knock.title', icon: KeyRound, moduleId: 'knock', descKey: 'nav.items.knock.desc' },
+      { path: '/bastion', titleKey: 'nav.items.bastion.title', icon: Shield, moduleId: 'bastion', descKey: 'nav.items.bastion.desc' },
       { path: '/waf', titleKey: 'nav.items.waf.title', icon: ShieldHalf, moduleId: 'waf', descKey: 'nav.items.waf.desc' },
     ],
   },

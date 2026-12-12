@@ -458,20 +458,48 @@ https://auth.example.com/__gately_auth/oauth/callback
 
 ## 按路径分流后端
 
-为反向代理站点把某个路径前缀下的请求发到其他后端，相当于 nginx 的 `location /api/ { proxy_pass ...; }`。在站点编辑框「基本」页的「分路径后端」中添加。
+为站点中某个路径前缀下的请求单独指定处理方式，相当于 nginx 的 `location` 块。在站点编辑框「基本」页的「分路径后端」中添加。每条规则可以选择类型：
+
+- **反向代理**（默认）：把命中路径的请求发到这条规则的后端；
+- **静态文件**：把命中路径的请求作为这条规则目录中的静态文件返回。
+
+反向代理站点与静态文件站点都可以添加分路径规则。反向代理站点中，未命中任何规则的请求走站点后端；静态文件站点中，未命中任何规则的请求走站点的静态文件目录。反向代理规则可以出现在两种站点中，静态文件规则也可以出现在两种站点中；静态文件站点里的反向代理规则必须填写该路径的后端，因为静态文件站点没有可沿用的站点后端。
+
+### 反向代理规则
 
 | 字段 | 说明 |
 | --- | --- |
-| `prefix` | 路径前缀，如 `/api/`。按路径段边界匹配：`/api` 与 `/api/` 都匹配 `/api` 和 `/api/x`，不匹配 `/apix` |
-| `targets` | 该路径的后端，写法与站点后端相同；留空时使用站点后端，只追加下面的请求头 |
-| `requestHeaders` | 该路径追加的请求头，每行 `Key: Value`；在站点请求头之后应用，同名时以路径的为准 |
+| `prefix` | 路径前缀，如 `/api/`。按路径段边界匹配：`/api` 与 `/api/` 都匹配 `/api` 和 `/api/x`，不匹配 `/apix`；同一站点内不能重复 |
+| `targets` | 该路径的后端，写法与站点后端相同；反向代理站点中留空时使用站点后端，只追加下面的请求头；静态文件站点中必须填写 |
+| `requestHeaders` | 该路径追加的请求头，每行 `Key: Value`；在站点请求头之后应用，同名时以路径的为准，仅对反向代理规则生效 |
 | `stripPrefix` | 开启后转发时去掉路径前缀：`/api/zyqd/abc` 发往后端为 `/abc`，相当于 nginx 的 `proxy_pass http://后端/;`。后端地址自带的路径会接在去掉前缀后的路径前面；查询串原样保留。默认关闭 |
-| `upstreamH2c` | 该路径是否使用明文 HTTP/2（h2c）连接 http:// 后端：不填沿用站点设置，`true` 开启，`false` 关闭。网页与 gRPC 共用一个域名时（如 NetBird），站点保持关闭，只给 gRPC 路径设为 `true`。路径沿用站点后端、只改 h2c 时，会为这条路径单独建立到同一后端的连接 |
+| `upstreamH2c` | 该路径是否使用明文 HTTP/2（h2c）连接 http:// 后端：不填沿用站点设置，`true` 开启，`false` 关闭。网页与 gRPC 共用一个域名时（如 NetBird），站点保持关闭，只给 gRPC 路径设为 `true`。路径沿用站点后端、只改 h2c 时，会为这条路径单独建立到同一后端的连接；静态文件站点没有可沿用的 h2c 设置 |
 
-- 最长前缀优先；默认路径原样转发，开启 `stripPrefix` 后去掉前缀再转发（路径先按 `//`、`.`、`..` 规范化再去前缀，不能借点段越过前缀）；
-- 导入 nginx 时，`location /api/ { proxy_pass http://后端/; }` 这类带 URI 的 `proxy_pass` 会转换为开启 `stripPrefix` 的规则，URI 与前缀相同或没有 URI 时保持原样转发；
-- 站点的其他设置，如 Host 选项、证书校验、转发头、PROXY 协议、负载均衡策略与健康检查，对每个路径后端同样生效；
-- 压缩、限流、缓存与重写作用于整个站点。
+### 静态文件规则
+
+| 字段 | 说明 |
+| --- | --- |
+| `prefix` | 路径前缀，写法与反向代理规则相同，按路径段边界匹配，最长前缀优先；同一站点内不能重复 |
+| 静态文件目录 | 绝对路径，不能是 Gately 的配置目录，也不能位于其中；包含配置目录的上级目录可以使用，配置目录会被隐藏 |
+| 去掉路径前缀 `stripPrefix` | 关闭（默认）时按完整请求路径在目录中查找，相当于 nginx 的 `location /assets/ { root /data/www; }`：`/assets/a.js` 对应 `/data/www/assets/a.js`；开启时先去掉前缀再查找，相当于 nginx 的 `alias`：`/assets/a.js` 对应 `/data/www/a.js` |
+| 允许目录列表 | 按该规则的目录与选项设置，含义见[站点类型](#site-types)中的「静态文件」 |
+| 无扩展名地址 | 文件不存在时再尝试 `路径.html` 与 `路径/index.html`，相当于 nginx 的 `try_files $uri $uri.html $uri/index.html` |
+| 单页应用回退 | 找不到文件且地址不是常见静态资源时返回该目录的 `index.html`，相当于 nginx 的 `try_files $uri /index.html`；缺失的脚本、样式、图片、字体等静态资源仍为 404 |
+| 404 页面 | 目录内的相对路径，如 `404.html`，以 404 状态返回 |
+
+上面四个选项每条静态规则单独设置，不沿用站点级静态文件设置。静态规则走站点的响应头、压缩、认证、访问控制、路径规则、错误页与访问日志；压缩同样优先使用同目录的 `.br` / `.gz` 预压缩文件。请求头、h2c、负载均衡等反向代理选项对静态规则不生效。
+
+### 常见用法
+
+1. 反向代理站点中把 `/static/`、`/assets/` 交给本机目录，其余路径继续反代：相当于 nginx 的 `location /assets/ { alias /data/www/assets/; }` 加站点级 `proxy_pass`。
+2. 反向代理站点中添加前缀为 `/` 的静态规则实现整站静态，再用更长的前缀（如 `/api/`）反代到后端；此时站点后端仍需填写，但不会命中。相当于 nginx 的 `root /data/www;` 加 `location /api/ { proxy_pass http://后端/; }`。
+3. 静态文件站点中把 `/api/` 反代到后端，前端静态文件与接口共用一个域名：相当于 nginx 的 `root /data/www;` 加 `location /api/ { proxy_pass http://后端/; }`。这条反向代理规则必须填写后端。
+
+最长前缀优先；反向代理规则默认把规范化后的路径原样转发，开启 `stripPrefix` 后去掉前缀再转发（路径先按 `//`、`.`、`..` 规范化再去前缀，不能借点段越过前缀）。
+
+站点的其他设置，如 Host 选项、证书校验、转发头、PROXY 协议、负载均衡策略与健康检查，对反向代理规则同样生效；压缩、限流、缓存与重写作用于整个站点。导入 nginx 时，目前仍只支持站点级 `root` / `alias` 静态目录；`location` 级的 `root` / `alias` 不会被导入为静态规则，带 URI 的 `proxy_pass` 会转换为开启 `stripPrefix` 的反向代理规则。
+
+保存时校验：静态规则的目录必须是绝对路径且不能是配置目录；反向代理站点中未填写后端的反向代理规则仍要求填写请求头或开启去掉路径前缀（保持原行为）；静态文件站点中的反向代理规则必须填写后端；同一站点内路径前缀不能重复。
 
 ## 按认证用户分流 {#user-routes}
 
@@ -795,7 +823,7 @@ curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/webservice/m
 - 先预览：按监听端口分组列出每个站点的类型、后端或目录、来源文件与行号，以及需要注意的地方（使用了变量的指令、正则 location、缺少证书的域名等），无法转换的站点会说明原因；
 - 相同端口的站点合并到已有监听，否则新建监听；已存在的域名会跳过，可以重复导入；
 - 默认导入为停用状态，便于与 nginx 并行逐个核对后再启用；勾选「导入后立即启用」则立即生效（nginx 仍占用同一端口时新建的监听会启动失败）；
-- 能转换的内容：`proxy_pass`（含 upstream 的权重、备用与负载均衡策略）、`root` / `alias` 静态目录（`autoindex`、`try_files $uri.html`、`error_page 404`）、`return` 跳转与固定内容、整站 `rewrite` 跳转、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 级的分路径后端、访问控制与跳转、`listen ... proxy_protocol` 与 `quic`；
+- 能转换的内容：`proxy_pass`（含 upstream 的权重、备用与负载均衡策略）、站点级 `root` / `alias` 静态目录（`autoindex`、`try_files $uri.html`、`error_page 404`）、`return` 跳转与固定内容、整站 `rewrite` 跳转、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 级的反向代理分路径后端、访问控制与跳转、`listen ... proxy_protocol` 与 `quic`。location 级的 `root` / `alias` 目前不会导入为分路径静态规则；
 - `proxy_connect_timeout` 与 `proxy_read_timeout` 转换为站点的[连接超时与等待响应头超时](#backend-timeouts)，location / 中的值优先于 server 级，超过上限时按上限导入；其他 location 中不同的值不会导入，预览中会提示；
 - `client_body_timeout` 与 `send_timeout` 转换为站点的[访客超时](#client-timeouts)，各类站点都适用；
 - `auth_request` 会转换为转发认证：认证地址取自认证子请求 location 的 `proxy_pass`（支持 `set` 变量），登录跳转取自 `error_page 401 =302`，Authelia 的常见写法可以直接转换；只在部分 location 启用时转换为「仅对指定路径认证」；

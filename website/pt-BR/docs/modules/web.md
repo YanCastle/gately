@@ -458,20 +458,48 @@ Com um banco GeoIP importado, a interface de administração mostra a localizaç
 
 ## Backends por caminho
 
-Para um site de proxy reverso, envie as requisições sob um prefixo de caminho para outros backends, como o `location /api/ { proxy_pass ...; }` do nginx. Adicione-os em "Backends por caminho", na página "Básico" do editor do site.
+Dê um tratamento próprio às requisições sob um prefixo de caminho, como um bloco `location` do nginx. Adicione-os em "Backends por caminho", na página "Básico" do editor do site. Cada regra tem um tipo:
+
+- **Proxy reverso** (padrão): envia as requisições correspondentes aos backends desta regra;
+- **Arquivos estáticos**: devolve as requisições correspondentes como arquivos do diretório desta regra.
+
+Tanto sites de proxy reverso quanto sites de arquivos estáticos podem ter regras por caminho. Em um site de proxy reverso, requisições que não correspondem a nenhuma regra vão aos backends do site; em um site de arquivos estáticos, são servidas pelo diretório estático do site. Ambos os tipos de regra podem ser usados nos dois tipos de site; uma regra de proxy reverso em um site de arquivos estáticos deve especificar seus próprios backends, pois esse site não tem backends para herdar.
+
+### Regras de proxy reverso
 
 | Campo | Descrição |
 | --- | --- |
-| `prefix` | Um prefixo de caminho como `/api/`. A correspondência respeita os limites de segmento de caminho: `/api` e `/api/` correspondem ambos a `/api` e `/api/x`, mas não a `/apix` |
-| `targets` | Os backends deste caminho, escritos como os backends do site. Quando vazio, os backends do site são usados e apenas os cabeçalhos abaixo são adicionados |
-| `requestHeaders` | Cabeçalhos de requisição adicionados para este caminho, um `Key: Value` por linha. São aplicados depois dos cabeçalhos do site, e um cabeçalho com o mesmo nome substitui o do site |
+| `prefix` | Um prefixo de caminho como `/api/`. A correspondência respeita os limites de segmento de caminho: `/api` e `/api/` correspondem ambos a `/api` e `/api/x`, mas não a `/apix`. Prefixos não podem se repetir em um site |
+| `targets` | Os backends deste caminho, escritos como os backends do site. Vazio em um site de proxy reverso usa os backends do site e apenas adiciona os cabeçalhos abaixo; obrigatório em um site de arquivos estáticos |
+| `requestHeaders` | Cabeçalhos de requisição adicionados para este caminho, um `Key: Value` por linha. São aplicados depois dos cabeçalhos do site, e um cabeçalho com o mesmo nome substitui o do site. Aplica-se apenas a regras de proxy reverso |
 | `stripPrefix` | Quando ativo, o prefixo do caminho é removido antes de encaminhar: `/api/zyqd/abc` chega ao backend como `/abc`, igual ao nginx `proxy_pass http://backend/;`. O caminho do endereço do backend é colocado antes do caminho restante; a query é mantida. Desativado por padrão |
-| `upstreamH2c` | Define se este caminho conecta aos backends http:// por HTTP/2 em texto claro (h2c): sem definir segue a configuração do site, `true` liga e `false` desliga. Quando um domínio serve páginas web e gRPC (como o NetBird), deixe a configuração do site desligada e use `true` apenas nos caminhos gRPC. Um caminho que segue o backend do site e só muda o h2c abre conexões próprias com o mesmo backend |
+| `upstreamH2c` | Define se este caminho conecta aos backends http:// por HTTP/2 em texto claro (h2c): sem definir segue a configuração do site, `true` liga e `false` desliga. Quando um domínio serve páginas web e gRPC (como o NetBird), deixe a configuração do site desligada e use `true` apenas nos caminhos gRPC. Um caminho que segue o backend do site e só muda o h2c abre conexões próprias com o mesmo backend; um site de arquivos estáticos não tem configuração h2c para herdar |
 
-- O prefixo mais longo vence. Por padrão o caminho é repassado sem alteração; com `stripPrefix` o prefixo é removido antes (o caminho é normalizado para `//`, `.` e `..` antes de remover o prefixo, então segmentos com ponto não escapam do prefixo);
-- Ao importar nginx, um `proxy_pass` com URI como `location /api/ { proxy_pass http://backend/; }` vira uma regra com `stripPrefix` ativo; se o URI for igual ao prefixo ou não existir, o caminho é repassado sem alteração;
-- As demais configurações do site, como a opção de Host, as verificações de certificado, os cabeçalhos encaminhados, o protocolo PROXY, a política de balanceamento de carga e as verificações de integridade, valem para todos os backends por caminho;
-- Compressão, limitação de taxa, cache e reescritas valem para o site inteiro.
+### Regras de arquivos estáticos
+
+| Campo | Descrição |
+| --- | --- |
+| `prefix` | Um prefixo de caminho, escrito e comparado como uma regra de proxy reverso, com limites de segmento e prioridade do prefixo mais longo. Prefixos não podem se repetir em um site |
+| Diretório estático | Um caminho absoluto. Não pode ser o diretório de configuração do Gately nem estar dentro dele; um diretório pai que contém o diretório de configuração é permitido, e o diretório de configuração fica oculto |
+| Remover prefixo `stripPrefix` | Desativado (padrão): o caminho completo da requisição é procurado no diretório, como nginx `location /assets/ { root /data/www; }`, em que `/assets/a.js` corresponde a `/data/www/assets/a.js`. Ativado: o prefixo é removido antes da busca, como nginx `alias`, em que `/assets/a.js` corresponde a `/data/www/a.js` |
+| Permitir listagem de diretório | Configurado para o diretório e as opções desta regra; mesmo significado que "Arquivos estáticos" em [Tipos de site](#site-types) |
+| URL sem extensão | Se um arquivo estiver ausente, tenta também `caminho.html` e `caminho/index.html`, como nginx `try_files $uri $uri.html $uri/index.html` |
+| Fallback de SPA | Se nenhum arquivo for encontrado e o caminho não for um recurso estático comum, devolve o `index.html` do diretório, como nginx `try_files $uri /index.html`; scripts, estilos, imagens e fontes ausentes continuam retornando 404 |
+| Página 404 | Um caminho relativo dentro do diretório, como `404.html`, devolvido com status 404 |
+
+As quatro opções acima são definidas separadamente para cada regra estática e não herdam as configurações de arquivos estáticos do site. Regras estáticas usam os cabeçalhos de resposta, compressão, autenticação, controle de acesso, regras de caminho, páginas de erro e logs de acesso do site; a compressão também prefere arquivos pré-comprimidos `.br` / `.gz` no mesmo diretório. Cabeçalhos de requisição, h2c, balanceamento de carga e outras opções de proxy reverso não se aplicam a regras estáticas.
+
+### Usos comuns
+
+1. Em um site de proxy reverso, sirva `/static/` ou `/assets/` de um diretório local e continue aplicando proxy reverso ao restante: como nginx `location /assets/ { alias /data/www/assets/; }` mais um `proxy_pass` no nível do site.
+2. Em um site de proxy reverso, adicione uma regra estática com prefixo `/` para servir o site inteiro estaticamente e use um prefixo mais longo como `/api/` para o proxy reverso ao backend; o backend do site ainda precisa ser preenchido, mas não será usado. Como nginx `root /data/www;` mais `location /api/ { proxy_pass http://backend/; }`.
+3. Em um site de arquivos estáticos, envie `/api/` por proxy reverso a um backend para que o frontend estático e a API compartilhem um domínio: como nginx `root /data/www;` mais `location /api/ { proxy_pass http://backend/; }`. Esta regra de proxy reverso deve especificar um backend.
+
+O prefixo mais longo vence. Regras de proxy reverso repassam o caminho normalizado sem alteração por padrão; com `stripPrefix`, o prefixo é removido primeiro (o caminho é normalizado para `//`, `.` e `..` antes da remoção, então segmentos com ponto não escapam do prefixo).
+
+As demais configurações do site, como a opção de Host, verificações de certificado, cabeçalhos encaminhados, protocolo PROXY, política de balanceamento de carga e verificações de integridade, aplicam-se a regras de proxy reverso; compressão, limitação de taxa, cache e reescritas aplicam-se ao site inteiro. Ao importar nginx, atualmente só há suporte a diretórios estáticos `root` / `alias` no nível do site: diretivas `root` / `alias` no nível de location não são importadas como regras estáticas. Um `proxy_pass` com URI continua virando uma regra de proxy reverso com `stripPrefix` ativo.
+
+Validação ao salvar: o diretório de uma regra estática deve ser absoluto e não pode ser o diretório de configuração; uma regra de proxy reverso sem backends em um site de proxy reverso continua exigindo cabeçalhos de requisição ou a ativação da remoção de prefixo (comportamento inalterado); uma regra de proxy reverso em um site de arquivos estáticos deve especificar backends; prefixos de caminho devem ser únicos em um site.
 
 ## Distribuir por usuário {#user-routes}
 
@@ -794,7 +822,7 @@ O botão "Importar nginx", no topo da página, converte sites existentes do ngin
 - Pré-visualize primeiro: os sites aparecem agrupados por porta de escuta, com tipo, backend ou diretório, arquivo e linha de origem, além dos pontos de atenção (diretivas com variáveis, location com regex, domínios sem certificado etc.); sites que não podem ser convertidos mostram o motivo;
 - Sites na mesma porta de um listener existente são adicionados a ele; caso contrário, um novo listener é criado. Domínios já existentes são ignorados, então importar de novo é seguro;
 - Por padrão, tudo é importado desativado, para você conferir site a site em paralelo com o nginx antes de ativar. Marque "Ativar logo após importar" para que entre em vigor na hora (se o nginx ainda usar a mesma porta, o novo listener não inicia);
-- O que é convertido: `proxy_pass` (incluindo peso, backup e política de balanceamento de carga do upstream), diretórios estáticos `root` / `alias` (`autoindex`, `try_files $uri.html`, `error_page 404`), redirecionamentos e conteúdo fixo com `return`, redirecionamentos `rewrite` do site inteiro, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, backends por caminho, controle de acesso e redirecionamentos em nível de location, `listen ... proxy_protocol` e `quic`;
+- O que é convertido: `proxy_pass` (incluindo peso, backup e política de balanceamento de carga do upstream), diretórios estáticos `root` / `alias` no nível do site (`autoindex`, `try_files $uri.html`, `error_page 404`), redirecionamentos e conteúdo fixo com `return`, redirecionamentos `rewrite` do site inteiro, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, backends de proxy reverso por caminho, controle de acesso e redirecionamentos em nível de location, `listen ... proxy_protocol` e `quic`. Diretivas `root` / `alias` em nível de location atualmente não são importadas como regras estáticas por caminho;
 - `proxy_connect_timeout` e `proxy_read_timeout` viram os [tempos limite de conexão e de cabeçalhos de resposta](#backend-timeouts) do site; o valor em location / tem precedência sobre o nível server, e valores acima do limite são importados no limite. Valores diferentes em outras locations não são importados, e a prévia avisa;
 - `client_body_timeout` e `send_timeout` viram os [tempos limite do visitante](#client-timeouts) do site, para todos os tipos de site;
 - `auth_request` vira autenticação delegada: o endereço de autenticação vem do `proxy_pass` da location da subrequisição de autenticação (variáveis definidas com `set` são suportadas) e o redirecionamento de login vem de `error_page 401 =302`. As configurações comuns do Authelia são convertidas diretamente; quando só algumas locations usam autenticação, a conversão vira "autenticação apenas em caminhos específicos";

@@ -23,6 +23,10 @@
       "title": "協定分流",
       "desc": "依協定、SNI 與 Host 共用連接埠，取代 sslh 與 haproxy SNI 分流"
     },
+    "proxy": {
+      "title": "正向代理",
+      "desc": "SOCKS5 / HTTP 正向代理，支援依網域與 IP 分流"
+    },
     "ddns": {
       "title": "動態網域",
       "desc": "公網 IP 變動時自動更新解析"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "關於"
+    },
+    "bastion": {
+      "title": "SSH 堡壘機",
+      "desc": "集中管理後端主機、堡壘機帳號與 SSH 存取記錄"
     }
   },
   "tabs": {

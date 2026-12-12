@@ -90,7 +90,7 @@ func (s *Site) validateUserRoutes() error {
 }
 
 // buildUserRoutes 为每条按用户分流规则创建一套反向代理：站点后端换成规则的后端，
-// 自带后端的分路径规则沿用已建好的处理器，只追加请求头的分路径规则改用规则的后端。
+// 自带后端的分路径规则与静态文件规则沿用已建好的处理器，只追加请求头的分路径规则改用规则的后端。
 func (h *siteHandler) buildUserRoutes() error {
 	for _, ur := range h.site.UserRoutes {
 		s := h.site
@@ -105,7 +105,8 @@ func (h *siteHandler) buildUserRoutes() error {
 		if len(h.locations) > 0 {
 			locs := make([]*locationHandler, 0, len(h.locations))
 			for _, l := range h.locations {
-				if l.ownTargets {
+				// 自带后端的路径与静态文件路径与用户无关，原样沿用；沿用站点后端的路径改用该用户的后端
+				if l.static || l.ownTargets {
 					locs = append(locs, l)
 					continue
 				}

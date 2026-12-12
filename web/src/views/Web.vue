@@ -407,39 +407,72 @@
             </el-form-item>
             <!-- 反向代理站点的后端连接选项紧跟后端地址；其他类型站点的放在安全页的按用户分流下面（#79） -->
             <ProxyOptions v-if="site.type === 'proxy'" v-model:site="site" :auth-on="localAuthOn" />
-            <template v-if="site.type === 'proxy'">
+            <!-- 反向代理与静态文件站点都能用分路径：同一域名下按路径混合转发和提供文件 -->
+            <template v-if="site.type === 'proxy' || site.type === 'static'">
               <el-form-item :label="t('web.locations')">
                 <div class="locations">
                   <div v-for="(loc, i) in site.locations" :key="locKey(loc)" class="location">
                     <div class="location-row">
                       <el-input v-model="loc.prefix" class="mono location-prefix" placeholder="/api/" />
+                      <el-select
+                        :model-value="locationType(loc)"
+                        size="small"
+                        class="location-type-select"
+                        data-test="loc-type"
+                        @update:model-value="setLocationType(loc, $event as string)"
+                      >
+                        <el-option value="proxy" :label="t('web.locationTypeProxy')" />
+                        <el-option value="static" :label="t('web.locationTypeStatic')" />
+                      </el-select>
                       <ListInput
+                        v-if="!isStaticLocation(loc)"
                         v-model="loc.targets"
                         :split="splitCsv"
                         separator=", "
                         class="mono location-targets"
                         :placeholder="t('web.locationTargetsPlaceholder')"
                       />
+                      <el-input
+                        v-else
+                        v-model="loc.root"
+                        class="mono location-root"
+                        :placeholder="t('web.locationRootPlaceholder')"
+                        data-test="loc-root"
+                      />
                       <el-button text type="danger" :icon="Trash2" @click="site.locations.splice(i, 1)" />
                     </div>
-                    <!-- 去掉路径前缀：/api/users 发往后端为 /users，相当于 nginx 的 proxy_pass 带 URI（#86） -->
-                    <el-checkbox v-model="loc.stripPrefix" class="location-strip">{{ t('web.locationStrip') }}</el-checkbox>
-                    <!-- 该路径的 http:// 后端是否按明文 HTTP/2（h2c）连接：沿用站点或单独指定，用于 gRPC 与网页共用一个域名（NetBird） -->
-                    <div class="location-h2c">
-                      <span class="location-h2c-label">{{ t('web.locationH2c') }}</span>
-                      <el-select :model-value="h2cMode(loc)" size="small" class="location-h2c-select" data-test="loc-h2c" @update:model-value="setH2cMode(loc, $event as string)">
-                        <el-option value="inherit" :label="t('web.locationH2cInherit')" />
-                        <el-option value="on" :label="t('web.locationH2cOn')" />
-                        <el-option value="off" :label="t('web.locationH2cOff')" />
-                      </el-select>
-                    </div>
-                    <!-- 该路径追加的请求头，与站点请求头共用预设和校验 -->
-                    <HeaderEditor v-model="loc.requestHeaders" direction="request" :placeholder="t('web.locationHeadersPlaceholder')" :show-help="false" />
+                    <!-- 去掉路径前缀：代理时相当于 nginx 的 proxy_pass 带 URI；静态时按去掉前缀后的路径查找文件（nginx alias） -->
+                    <el-checkbox v-model="loc.stripPrefix" class="location-strip">{{ isStaticLocation(loc) ? t('web.locationStripStatic') : t('web.locationStrip') }}</el-checkbox>
+                    <template v-if="!isStaticLocation(loc)">
+                      <!-- 该路径的 http:// 后端是否按明文 HTTP/2（h2c）连接：沿用站点或单独指定，用于 gRPC 与网页共用一个域名（NetBird） -->
+                      <div class="location-h2c">
+                        <span class="location-h2c-label">{{ t('web.locationH2c') }}</span>
+                        <el-select :model-value="h2cMode(loc)" size="small" class="location-h2c-select" data-test="loc-h2c" @update:model-value="setH2cMode(loc, $event as string)">
+                          <el-option value="inherit" :label="t('web.locationH2cInherit')" />
+                          <el-option value="on" :label="t('web.locationH2cOn')" />
+                          <el-option value="off" :label="t('web.locationH2cOff')" />
+                        </el-select>
+                      </div>
+                      <!-- 该路径追加的请求头，与站点请求头共用预设和校验 -->
+                      <HeaderEditor v-model="loc.requestHeaders" direction="request" :placeholder="t('web.locationHeadersPlaceholder')" :show-help="false" />
+                    </template>
+                    <template v-else>
+                      <!-- 静态分路径：目录列表、无扩展名地址、SPA 回退与 404 页面，均为这条路径独立设置 -->
+                      <div class="location-static-options">
+                        <el-checkbox v-model="loc.listDir" class="location-strip">{{ t('web.locationListDir') }}</el-checkbox>
+                        <el-checkbox v-model="loc.cleanUrls" class="location-strip">{{ t('web.locationCleanUrls') }}</el-checkbox>
+                        <el-checkbox v-model="loc.spaFallback" class="location-strip">{{ t('web.locationSpaFallback') }}</el-checkbox>
+                      </div>
+                      <el-input v-model="loc.notFoundPage" class="location-not-found" :placeholder="t('web.locationNotFoundPage')" />
+                    </template>
                   </div>
                   <el-button size="small" :icon="Plus" @click="site.locations.push({ prefix: '', targets: [], stripPrefix: false, requestHeaders: [] })">{{ t('web.addLocation') }}</el-button>
                   <div class="form-help">{{ t('web.locationsHelp') }}</div>
-                  <div class="form-help">{{ t('web.locationStripHelp') }}</div>
-                  <div class="form-help">{{ t('web.locationH2cHelp') }}</div>
+                  <template v-if="hasProxyLocation">
+                    <div class="form-help">{{ t('web.locationStripHelp') }}</div>
+                    <div class="form-help">{{ t('web.locationH2cHelp') }}</div>
+                  </template>
+                  <div class="form-help">{{ t('web.locationStaticHelp') }}</div>
                 </div>
               </el-form-item>
             </template>
@@ -849,6 +882,7 @@ import { useFormLayout } from '../composables/useIsMobile'
 import { validateForm } from '../composables/useFormValidate'
 import { useListText, splitLines } from '../composables/useListText'
 import { h2cMode, setH2cMode } from '../locationH2c'
+import { isStaticLocation, locationType, setLocationType } from '../locationType'
 import ListInput from '../components/ListInput.vue'
 import HeaderEditor from '../components/HeaderEditor.vue'
 import ContentTypeInput from '../components/ContentTypeInput.vue'
@@ -962,14 +996,26 @@ interface Site {
   loginStyle: string
 }
 
-// Location 把某个路径前缀分到另一组后端
+// Location 把某个路径前缀分到另一组后端或静态文件目录
 interface Location {
   prefix: string
+  // type 为 static 时提供静态文件；未设置或 proxy 都是反向代理，保存反向代理时不写 type
+  type?: string | null
   targets: string[] | null
   stripPrefix: boolean
   requestHeaders: string[] | null
   // 该路径的 h2c 设置：未设置沿用站点，true/false 覆盖站点
   upstreamH2c?: boolean | null
+  // 静态文件目录，绝对路径
+  root?: string
+  // 静态文件：允许目录列表
+  listDir?: boolean
+  // 静态文件：无扩展名地址尝试 .html 与 /index.html
+  cleanUrls?: boolean
+  // 静态文件：单页应用回退到 index.html
+  spaFallback?: boolean
+  // 静态文件：404 页面（目录内相对路径）
+  notFoundPage?: string
 }
 
 // IdentityField 为身份请求头可传递的字段
@@ -1209,6 +1255,8 @@ const forwardAuthOn = ref(false)
 const localAuthOn = computed(() => site.value.webAuth || site.value.basicAuth || forwardAuthOn.value)
 // 站点是否有反向代理后端：反向代理站点，或启用认证并配置了按用户分流的其他类型站点（#79）
 const hasBackends = computed(() => site.value.type === 'proxy' || (localAuthOn.value && site.value.userRoutes.length > 0))
+// 分路径列表中是否有反向代理规则：只讲反向代理的去前缀、h2c 说明不必显示在纯静态列表下
+const hasProxyLocation = computed(() => site.value.locations.some((l) => !isStaticLocation(l)))
 // 有邮箱、显示名、分组可传的认证方式：使用共享用户的基本/网页认证，或转发认证
 const richIdentityOn = computed(() => forwardAuthOn.value || ((site.value.webAuth || site.value.basicAuth) && site.value.sharedUsers))
 const identityFields: IdentityField[] = ['user', 'email', 'name', 'groups']
@@ -2220,7 +2268,17 @@ function openSite(l: ListenerView, row?: SiteRow, copy = false) {
   draft.ipDenySets = draft.ipDenySets ?? []
   draft.countries = draft.countries ?? []
   draft.rewrites = draft.rewrites ?? []
-  draft.locations = draft.locations ?? []
+  draft.locations = (draft.locations ?? []).map((loc) => ({
+    ...loc,
+    targets: loc.targets ?? [],
+    requestHeaders: loc.requestHeaders ?? [],
+    // 静态字段在旧配置中为 null 时也要可编辑
+    root: loc.root ?? '',
+    listDir: loc.listDir ?? false,
+    cleanUrls: loc.cleanUrls ?? false,
+    spaFallback: loc.spaFallback ?? false,
+    notFoundPage: loc.notFoundPage ?? '',
+  }))
   draft.userRoutes = draft.userRoutes ?? []
   draft.identityHeaders = draft.identityHeaders ?? []
   // 旧版“传递用户名”并入身份请求头列表，与后端保存时的处理一致
@@ -2660,6 +2718,20 @@ onMounted(async () => {
 .location-prefix {
   width: 120px;
   flex: none;
+}
+.location-type-select {
+  width: 130px;
+  flex: none;
+}
+.location-root,
+.location-not-found {
+  flex: 1;
+  min-width: 0;
+}
+.location-static-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 .location-h2c {
   display: flex;

@@ -23,6 +23,10 @@
       "title": "プロトコル振り分け",
       "desc": "プロトコル・SNI・Host でポートを共有。sslh と haproxy の SNI 振り分けの代わりに"
     },
+    "proxy": {
+      "title": "フォワードプロキシ",
+      "desc": "ルールベースのルーティングを備えた SOCKS5 / HTTP フォワードプロキシ"
+    },
     "ddns": {
       "title": "ダイナミック DNS",
       "desc": "グローバル IP の変化時に DNS を自動更新"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "バージョン情報"
+    },
+    "bastion": {
+      "title": "SSH 踏み台",
+      "desc": "バックエンド hosts、踏み台アカウント、SSH アクセス記録を管理"
     }
   },
   "tabs": {

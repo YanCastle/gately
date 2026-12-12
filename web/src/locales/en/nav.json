@@ -23,6 +23,10 @@
       "title": "Protocol Routing",
       "desc": "Share ports by protocol, SNI and Host, replacing sslh and haproxy SNI routing"
     },
+    "proxy": {
+      "title": "Forward Proxy",
+      "desc": "SOCKS5 and HTTP forward proxy with rule-based routing"
+    },
     "ddns": {
       "title": "Dynamic DNS",
       "desc": "Update DNS records automatically when your public IP changes"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "About"
+    },
+    "bastion": {
+      "title": "SSH Bastion",
+      "desc": "Manage backend hosts, bastion users and SSH access records"
     }
   },
   "tabs": {

@@ -88,6 +88,24 @@
       "sizeKB": 320
     },
     {
+      "id": "proxy",
+      "group": "network",
+      "core": false,
+      "tag": "no_proxy",
+      "title": {
+        "zh-CN": "正向代理",
+        "zh-TW": "正向代理",
+        "en": "Forward Proxy"
+      },
+      "desc": {
+        "zh-CN": "SOCKS5 与 HTTP 正向代理，按域名、IP 与端口分流到不同的上游代理",
+        "zh-TW": "SOCKS5 與 HTTP 正向代理，依網域、IP 與連接埠分流到不同的上游代理",
+        "en": "SOCKS5 and HTTP forward proxy that routes by domain, IP and port to different upstream proxies"
+      },
+      "requires": [],
+      "sizeKB": 256
+    },
+    {
       "id": "ddns",
       "group": "network",
       "core": false,
@@ -334,6 +352,24 @@
       },
       "requires": [],
       "sizeKB": 1088
+    },
+    {
+      "id": "bastion",
+      "group": "security",
+      "core": false,
+      "tag": "no_bastion",
+      "title": {
+        "zh-CN": "SSH 堡垒机",
+        "zh-TW": "SSH 堡壘機",
+        "en": "SSH Bastion"
+      },
+      "desc": {
+        "zh-CN": "通过 SSH 登录并代理到后端主机，支持账号来源 IP 限制、主机绑定与访问记录",
+        "zh-TW": "透過 SSH 登入並代理到後端主機，支援帳號來源 IP 限制、主機綁定與存取紀錄",
+        "en": "SSH login proxied to backend hosts, with per-account source IP restrictions, host binding and access records"
+      },
+      "requires": [],
+      "sizeKB": 360
     },
     {
       "id": "cron",

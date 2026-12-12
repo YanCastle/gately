@@ -458,20 +458,48 @@ Mit importierter GeoIP-Datenbank zeigt die Verwaltungsoberfläche überall, wo I
 
 ## Backends pro Pfad
 
-Leiten Sie bei einer Reverse-Proxy-Site Anfragen unter einem Pfadpräfix an andere Backends weiter, wie nginx `location /api/ { proxy_pass ...; }`. Fügen Sie sie unter „Backends pro Pfad“ auf der Seite „Allgemein“ des Site-Editors hinzu.
+Weisen Sie Anfragen unter einem Pfadpräfix eine eigene Behandlung zu, wie einem nginx-`location`-Block. Fügen Sie sie unter „Backends pro Pfad“ auf der Seite „Allgemein“ des Site-Editors hinzu. Jede Regel hat einen Typ:
+
+- **Reverse-Proxy** (Standard): leitet passende Anfragen an die Backends dieser Regel weiter;
+- **Statische Dateien**: gibt passende Anfragen als Dateien aus dem Verzeichnis dieser Regel zurück.
+
+Sowohl Reverse-Proxy-Sites als auch Sites mit statischen Dateien können Pfadregeln haben. Bei einer Reverse-Proxy-Site gehen Anfragen ohne Treffer an die Site-Backends; bei einer Site mit statischen Dateien werden sie aus dem statischen Verzeichnis der Site bedient. Beide Regeltypen sind auf beiden Site-Typen möglich; eine Reverse-Proxy-Regel auf einer Site mit statischen Dateien muss eigene Backends angeben, da diese Site keine Site-Backends hat, die übernommen werden könnten.
+
+### Reverse-Proxy-Regeln
 
 | Feld | Beschreibung |
 | --- | --- |
-| `prefix` | Ein Pfadpräfix wie `/api/`. Die Zuordnung folgt den Grenzen von Pfadsegmenten: `/api` und `/api/` treffen beide `/api` und `/api/x`, aber nicht `/apix` |
-| `targets` | Die Backends für diesen Pfad, in derselben Schreibweise wie die Backends der Site. Ist das Feld leer, werden die Backends der Site verwendet und nur die folgenden Header hinzugefügt |
-| `requestHeaders` | Für diesen Pfad hinzugefügte Request-Header, je Zeile ein `Key: Value`. Sie werden nach den Headern der Site angewendet, und ein Header mit gleichem Namen überschreibt den der Site |
+| `prefix` | Ein Pfadpräfix wie `/api/`. Die Zuordnung folgt den Grenzen von Pfadsegmenten: `/api` und `/api/` treffen beide `/api` und `/api/x`, aber nicht `/apix`. Präfixe müssen innerhalb einer Site eindeutig sein |
+| `targets` | Die Backends für diesen Pfad, in derselben Schreibweise wie die Backends der Site. Leer auf einer Reverse-Proxy-Site verwendet die Site-Backends und fügt nur die folgenden Header hinzu; auf einer Site mit statischen Dateien ist das Feld Pflicht |
+| `requestHeaders` | Für diesen Pfad hinzugefügte Request-Header, je Zeile ein `Key: Value`. Sie werden nach den Headern der Site angewendet, und ein Header mit gleichem Namen überschreibt den der Site. Gilt nur für Reverse-Proxy-Regeln |
 | `stripPrefix` | Wenn aktiv, wird das Pfadpräfix vor dem Weiterleiten entfernt: `/api/zyqd/abc` erreicht das Backend als `/abc`, wie bei nginx `proxy_pass http://backend/;`. Ein Pfad in der Backend-Adresse wird vor den verbleibenden Pfad gesetzt; die Query bleibt erhalten. Standardmäßig aus |
-| `upstreamH2c` | Legt fest, ob dieser Pfad http://-Backends über HTTP/2 im Klartext (h2c) anspricht: nicht gesetzt übernimmt die Einstellung der Site, `true` schaltet ein, `false` aus. Liefert eine Domain Webseiten und gRPC (z. B. NetBird), bleibt die Site-Einstellung aus und nur die gRPC-Pfade erhalten `true`. Ein Pfad, der das Site-Backend nutzt und nur h2c ändert, bekommt eigene Verbindungen zu demselben Backend |
+| `upstreamH2c` | Legt fest, ob dieser Pfad http://-Backends über HTTP/2 im Klartext (h2c) anspricht: nicht gesetzt übernimmt die Einstellung der Site, `true` schaltet ein, `false` aus. Liefert eine Domain Webseiten und gRPC (z. B. NetBird), bleibt die Site-Einstellung aus und nur die gRPC-Pfade erhalten `true`. Ein Pfad, der das Site-Backend nutzt und nur h2c ändert, bekommt eigene Verbindungen zu demselben Backend; eine Site mit statischen Dateien hat keine Site-h2c-Einstellung zum Übernehmen |
 
-- Das längste Präfix gewinnt. Standardmäßig wird der Pfad unverändert weitergeleitet; mit `stripPrefix` wird das Präfix zuvor entfernt (der Pfad wird für `//`, `.` und `..` normalisiert, bevor das Präfix entfernt wird, Punktsegmente können das Präfix also nicht umgehen);
-- Beim nginx-Import wird ein `proxy_pass` mit URI wie `location /api/ { proxy_pass http://backend/; }` zu einer Regel mit aktivem `stripPrefix`; ist der URI gleich dem Präfix oder fehlt er, bleibt der Pfad unverändert;
-- Die übrigen Einstellungen der Site, etwa die Host-Option, Zertifikatsprüfung, Forwarded-Header, das PROXY-Protokoll, die Lastverteilungsstrategie und Health-Checks, gelten für jedes Pfad-Backend;
-- Kompression, Ratenbegrenzung, Cache und Umschreibungen gelten für die ganze Site.
+### Regeln für statische Dateien
+
+| Feld | Beschreibung |
+| --- | --- |
+| `prefix` | Ein Pfadpräfix, geschrieben und abgeglichen wie eine Reverse-Proxy-Regel, mit Segmentgrenzen und „längstes Präfix gewinnt“. Präfixe müssen innerhalb einer Site eindeutig sein |
+| Statisches Verzeichnis | Ein absoluter Pfad. Er darf nicht Gately`s Konfigurationsverzeichnis sein oder darin liegen; ein übergeordnetes Verzeichnis, das das Konfigurationsverzeichnis enthält, ist erlaubt, und das Konfigurationsverzeichnis wird verborgen |
+| Präfix entfernen `stripPrefix` | Aus (Standard): der vollständige Anfragepfad wird im Verzeichnis gesucht, wie nginx `location /assets/ { root /data/www; }`, wobei `/assets/a.js` auf `/data/www/assets/a.js` abgebildet wird. Ein: das Präfix wird vor der Suche entfernt, wie bei nginx `alias`, wobei `/assets/a.js` auf `/data/www/a.js` abgebildet wird |
+| Verzeichnisauflistung | Wird für Verzeichnis und Optionen dieser Regel festgelegt; gleiche Bedeutung wie „Statische Dateien“ unter [Site-Typen](#site-types) |
+| URL ohne Erweiterung | Wenn eine Datei fehlt, zusätzlich `Pfad.html` und `Pfad/index.html` versuchen, wie nginx `try_files $uri $uri.html $uri/index.html` |
+| SPA-Fallback | Wenn keine Datei gefunden wird und der Pfad kein häufiges statisches Asset ist, wird `index.html` des Verzeichnisses zurückgegeben, wie nginx `try_files $uri /index.html`; fehlende Skripte, Styles, Bilder und Fonts liefern weiterhin 404 |
+| 404-Seite | Ein relativer Pfad im Verzeichnis, etwa `404.html`, mit Status 404 zurückgegeben |
+
+Die vier obigen Optionen werden für jede statische Regel einzeln festgelegt und übernehmen nicht die Site-Einstellungen für statische Dateien. Statische Regeln verwenden die Antwort-Header, Kompression, Authentifizierung, Zugriffskontrolle, Pfadregeln, Fehlerseiten und Zugriffsprotokolle der Site; die Kompression bevorzugt ebenfalls vorgepresste Dateien `.br` / `.gz` im selben Verzeichnis. Request-Header, h2c, Lastverteilung und andere Reverse-Proxy-Optionen gelten nicht für statische Regeln.
+
+### Häufige Anwendungen
+
+1. Bei einer Reverse-Proxy-Site `/static/` oder `/assets/` aus einem lokalen Verzeichnis bedienen und den Rest weiterhin per Reverse Proxy: wie nginx `location /assets/ { alias /data/www/assets/; }` plus `proxy_pass` auf Site-Ebene.
+2. Bei einer Reverse-Proxy-Site eine statische Regel mit Präfix `/` für die gesamte Site hinzufügen und ein längeres Präfix wie `/api/` für den Reverse Proxy zum Backend verwenden; das Site-Backend muss dennoch ausgefüllt sein, wird aber nicht getroffen. Wie nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`.
+3. Bei einer Site mit statischen Dateien `/api/` per Reverse Proxy an ein Backend weiterleiten, damit Frontend-Dateien und API eine Domain teilen: wie nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`. Diese Reverse-Proxy-Regel muss ein Backend angeben.
+
+Das längste Präfix gewinnt. Reverse-Proxy-Regeln leiten den normalisierten Pfad standardmäßig unverändert weiter; mit `stripPrefix` wird das Präfix zuerst entfernt (der Pfad wird für `//`, `.` und `..` normalisiert, bevor das Präfix entfernt wird, sodass Punktsegmente das Präfix nicht umgehen können).
+
+Andere Site-Einstellungen wie Host-Option, Zertifikatsprüfung, Forwarded-Header, PROXY-Protokoll, Lastverteilungsstrategie und Health-Checks gelten für Reverse-Proxy-Regeln; Kompression, Ratenbegrenzung, Cache und Umschreibungen gelten für die ganze Site. Beim nginx-Import werden derzeit nur statische Verzeichnisse auf Site-Ebene über `root` / `alias` unterstützt: `root` / `alias` auf location-Ebene werden nicht als statische Regeln importiert. Ein `proxy_pass` mit URI wird weiterhin zu einer Reverse-Proxy-Regel mit aktivem `stripPrefix`.
+
+Validierung beim Speichern: Das Verzeichnis einer statischen Regel muss absolut sein und darf nicht das Konfigurationsverzeichnis sein; eine Reverse-Proxy-Regel ohne Backends auf einer Reverse-Proxy-Site erfordert weiterhin Request-Header oder aktiviertes Präfix-Entfernen (unverändertes Verhalten); eine Reverse-Proxy-Regel auf einer Site mit statischen Dateien muss Backends angeben; Präfixe müssen innerhalb einer Site eindeutig sein.
 
 ## Nach Benutzer verteilen {#user-routes}
 
@@ -794,7 +822,7 @@ Mit „nginx importieren“ oben auf der Seite lassen sich bestehende nginx-Site
 - Zuerst die Vorschau: Gruppiert nach Port zeigt sie für jede Site Typ, Backend oder Verzeichnis, Quelldatei mit Zeilennummer und Punkte, die Aufmerksamkeit brauchen (Direktiven mit Variablen, Regex-locations, Domains ohne Zertifikat usw.); bei Sites, die sich nicht umwandeln lassen, wird der Grund genannt;
 - Sites auf einem bereits vorhandenen Port werden dem bestehenden Listener hinzugefügt, sonst entsteht ein neuer Listener; vorhandene Domains werden übersprungen, sodass sich der Import wiederholen lässt;
 - Standardmäßig wird deaktiviert importiert, damit Sie parallel zu nginx eine Site nach der anderen prüfen und dann aktivieren können. Mit „Nach dem Import sofort aktivieren“ gilt alles sofort (belegt nginx denselben Port noch, startet ein neuer Listener nicht);
-- Umgewandelt werden: `proxy_pass` (einschließlich Gewichtung, Backup und Lastverteilungsstrategie aus upstream), statische Verzeichnisse per `root` / `alias` (`autoindex`, `try_files $uri.html`, `error_page 404`), Weiterleitungen und feste Inhalte per `return`, seitenweite `rewrite`-Weiterleitungen, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, Backends, Zugriffskontrolle und Weiterleitungen pro location sowie `listen ... proxy_protocol` und `quic`;
+- Umgewandelt werden: `proxy_pass` (einschließlich Gewichtung, Backup und Lastverteilungsstrategie aus upstream), statische Verzeichnisse auf Site-Ebene per `root` / `alias` (`autoindex`, `try_files $uri.html`, `error_page 404`), Weiterleitungen und feste Inhalte per `return`, seitenweite `rewrite`-Weiterleitungen, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, Reverse-Proxy-Backends, Zugriffskontrolle und Weiterleitungen pro location sowie `listen ... proxy_protocol` und `quic`. `root` / `alias` auf location-Ebene werden derzeit nicht als statische Pfadregeln importiert;
 - `proxy_connect_timeout` und `proxy_read_timeout` werden zu den [Timeouts für Verbindung und Antwort-Header](#backend-timeouts) der Site; ein Wert in location / hat Vorrang vor der server-Ebene, Werte über der Obergrenze werden mit der Obergrenze importiert. Abweichende Werte in anderen locations werden nicht importiert, die Vorschau weist darauf hin;
 - `client_body_timeout` und `send_timeout` werden zu den [Besucher-Timeouts](#client-timeouts) der Site, für alle Site-Typen;
 - `auth_request` wird zu Forward-Auth: Die Authentifizierungsadresse stammt aus dem `proxy_pass` der location für die Auth-Subanfrage (`set`-Variablen werden unterstützt), die Anmeldeweiterleitung aus `error_page 401 =302`; gängige Authelia-Konfigurationen lassen sich direkt übernehmen. Ist es nur in einzelnen locations aktiv, wird daraus eine Authentifizierung nur für die betreffenden Pfade;

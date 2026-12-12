@@ -23,6 +23,10 @@
       "title": "프로토콜 라우팅",
       "desc": "프로토콜, SNI, Host로 포트 공유. sslh와 haproxy SNI 라우팅 대체"
     },
+    "proxy": {
+      "title": "포워드 프록시",
+      "desc": "규칙 기반 라우팅을 지원하는 SOCKS5 및 HTTP 포워드 프록시"
+    },
     "ddns": {
       "title": "동적 DNS",
       "desc": "공인 IP가 바뀌면 DNS 레코드를 자동 업데이트"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "정보"
+    },
+    "bastion": {
+      "title": "SSH 배스천",
+      "desc": "백엔드 호스트, 배스천 계정 및 SSH 접속 기록 관리"
     }
   },
   "tabs": {

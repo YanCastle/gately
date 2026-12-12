@@ -3,6 +3,7 @@ package webservice
 import (
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -204,8 +205,11 @@ func siteTarget(s Site) string {
 
 // configUpstreams 列出未运行站点在配置中的后端（无运行状态）。
 func configUpstreams(s Site) []TopoUpstream {
-	// 非反向代理站点只有按用户分流的后端（#79），断开连接站点没有后端
-	if s.Type == TypeClose || (s.Type != TypeProxy && len(s.UserRoutes) == 0) {
+	// 非反向代理站点只有按用户分流与分路径规则自带的后端（#79），断开连接站点没有后端
+	if s.Type == TypeClose {
+		return []TopoUpstream{}
+	}
+	if s.Type != TypeProxy && len(s.UserRoutes) == 0 && !slices.ContainsFunc(s.Locations, func(l Location) bool { return !l.isStatic() && len(l.Targets) > 0 }) {
 		return []TopoUpstream{}
 	}
 	out := []TopoUpstream{}

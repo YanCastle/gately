@@ -23,6 +23,10 @@
       "title": "Protokoll-Routing",
       "desc": "Ports nach Protokoll, SNI und Host teilen – Ersatz für sslh und SNI-Routing von haproxy"
     },
+    "proxy": {
+      "title": "Forward-Proxy",
+      "desc": "SOCKS5- und HTTP-Forward-Proxy mit regelbasierter Weiterleitung"
+    },
     "ddns": {
       "title": "Dynamisches DNS",
       "desc": "DNS-Einträge automatisch aktualisieren, wenn sich Ihre öffentliche IP ändert"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "Über"
+    },
+    "bastion": {
+      "title": "SSH-Bastion",
+      "desc": "Backends, Bastion-Konten und SSH-Zugriffsprotokolle verwalten"
     }
   },
   "tabs": {

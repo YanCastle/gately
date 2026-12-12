@@ -112,6 +112,10 @@ func (s *Site) validateIdentityHeaders() error {
 		configured[headerVariantKey(strings.TrimSpace(k))] = ""
 	}
 	for _, l := range s.Locations {
+		// 静态文件规则不向后端转发请求，路径请求头对它们不生效
+		if l.isStatic() {
+			continue
+		}
 		for _, line := range l.RequestHeaders {
 			k, _, _ := strings.Cut(line, ":")
 			if _, ok := configured[headerVariantKey(strings.TrimSpace(k))]; !ok {

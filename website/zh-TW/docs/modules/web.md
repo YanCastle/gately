@@ -458,20 +458,48 @@ https://auth.example.com/__gately_auth/oauth/callback
 
 ## 依路徑分流後端
 
-為反向代理站台把某個路徑前綴下的請求送到其他後端，相當於 nginx 的 `location /api/ { proxy_pass ...; }`。在站台編輯視窗「基本」頁的「分路徑後端」中新增。
+為站台中某個路徑前綴下的請求單獨指定處理方式，相當於 nginx 的 `location` 區塊。在站台編輯視窗「基本」頁的「分路徑後端」中新增。每條規則可以選擇類型：
+
+- **反向代理**（預設）：將命中路徑的請求送到這條規則的後端；
+- **靜態檔案**：將命中路徑的請求作為這條規則目錄中的靜態檔案回傳。
+
+反向代理站台與靜態檔案站台都可以新增分路徑規則。反向代理站台中，未命中任何規則的請求走站台後端；靜態檔案站台中，未命中任何規則的請求走站台的靜態檔案目錄。反向代理規則與靜態檔案規則都能用於兩種站台；靜態檔案站台中的反向代理規則必須填寫該路徑的後端，因為靜態檔案站台沒有可沿用的站台後端。
+
+### 反向代理規則
 
 | 欄位 | 說明 |
 | --- | --- |
-| `prefix` | 路徑前綴，如 `/api/`。依路徑段邊界比對：`/api` 與 `/api/` 都符合 `/api` 和 `/api/x`，不符合 `/apix` |
-| `targets` | 該路徑的後端，寫法與站台後端相同；留空時使用站台後端，只追加下面的請求標頭 |
-| `requestHeaders` | 該路徑追加的請求標頭，每行 `Key: Value`；在站台請求標頭之後套用，同名時以路徑的為準 |
+| `prefix` | 路徑前綴，例如 `/api/`。依路徑段邊界比對：`/api` 與 `/api/` 都符合 `/api` 和 `/api/x`，不符合 `/apix`；同一站台內不可重複 |
+| `targets` | 該路徑的後端，寫法與站台後端相同；反向代理站台中留空時使用站台後端，只追加下方的請求標頭；靜態檔案站台中必須填寫 |
+| `requestHeaders` | 該路徑追加的請求標頭，每行 `Key: Value`；在站台請求標頭之後套用，同名時以路徑的為準，僅對反向代理規則生效 |
 | `stripPrefix` | 開啟後轉發時去掉路徑前綴：`/api/zyqd/abc` 發往後端為 `/abc`，相當於 nginx 的 `proxy_pass http://後端/;`。後端位址自帶的路徑會接在去掉前綴後的路徑前面；查詢字串原樣保留。預設關閉 |
-| `upstreamH2c` | 該路徑是否使用明文 HTTP/2（h2c）連線 http:// 後端：不填沿用站點設定，`true` 開啟，`false` 關閉。網頁與 gRPC 共用一個網域時（如 NetBird），站點保持關閉，只替 gRPC 路徑設為 `true`。路徑沿用站點後端、只改 h2c 時，會為這條路徑單獨建立到同一後端的連線 |
+| `upstreamH2c` | 該路徑是否使用明文 HTTP/2（h2c）連線 http:// 後端：不填沿用站台設定，`true` 開啟，`false` 關閉。網頁與 gRPC 共用一個網域時（如 NetBird），站台保持關閉，只替 gRPC 路徑設為 `true`。路徑沿用站台後端、只改 h2c 時，會為這條路徑單獨建立到同一後端的連線；靜態檔案站台沒有可沿用的 h2c 設定 |
 
-- 最長前綴優先；預設路徑原樣轉發，開啟 `stripPrefix` 後去掉前綴再轉發（路徑先依 `//`、`.`、`..` 正規化再去前綴，無法藉由點段越過前綴）；
-- 匯入 nginx 時，`location /api/ { proxy_pass http://後端/; }` 這類帶 URI 的 `proxy_pass` 會轉換為開啟 `stripPrefix` 的規則，URI 與前綴相同或沒有 URI 時保持原樣轉發；
-- 站台的其他設定，如 Host 選項、憑證驗證、轉發標頭、PROXY 協定、負載平衡策略與健康檢查，對每個路徑後端同樣生效；
-- 壓縮、限流、快取與改寫作用於整個站台。
+### 靜態檔案規則
+
+| 欄位 | 說明 |
+| --- | --- |
+| `prefix` | 路徑前綴，寫法與反向代理規則相同，依路徑段邊界比對，最長前綴優先；同一站台內不可重複 |
+| 靜態檔案目錄 | 絕對路徑，不能是 Gately 的設定目錄，也不能位於其中；包含設定目錄的上層目錄可以使用，設定目錄會被隱藏 |
+| 去掉路徑前綴 `stripPrefix` | 關閉（預設）時依完整請求路徑在目錄中尋找，相當於 nginx 的 `location /assets/ { root /data/www; }`：`/assets/a.js` 對應 `/data/www/assets/a.js`；開啟時先去掉前綴再尋找，相當於 nginx 的 `alias`：`/assets/a.js` 對應 `/data/www/a.js` |
+| 允許目錄清單 | 按這條規則的目錄與選項設定，含義見[站台類型](#site-types)中的「靜態檔案」 |
+| 無副檔名網址 | 找不到檔案時再嘗試 `路徑.html` 與 `路徑/index.html`，相當於 nginx 的 `try_files $uri $uri.html $uri/index.html` |
+| 單頁應用程式回退 | 找不到檔案且網址不是常見靜態資源時回傳該目錄的 `index.html`，相當於 nginx 的 `try_files $uri /index.html`；缺少的腳本、樣式、圖片、字型等靜態資源仍為 404 |
+| 404 頁面 | 目錄內的相對路徑，例如 `404.html`，以 404 狀態回傳 |
+
+上面四個選項每條靜態規則單獨設定，不沿用站台級靜態檔案設定。靜態規則走站台的回應標頭、壓縮、驗證、存取控制、路徑規則、錯誤頁面與存取記錄；壓縮同樣優先使用同目錄的 `.br` / `.gz` 預壓縮檔案。請求標頭、h2c、負載平衡等反向代理選項對靜態規則不生效。
+
+### 常見用法
+
+1. 反向代理站台中把 `/static/`、`/assets/` 交給本機目錄，其餘路徑繼續反向代理：相當於 nginx 的 `location /assets/ { alias /data/www/assets/; }` 加站台級 `proxy_pass`。
+2. 反向代理站台中新增前綴為 `/` 的靜態規則實現全站靜態，再用更長的前綴（如 `/api/`）反向代理到後端；此時站台後端仍需填寫，但不會命中。相當於 nginx 的 `root /data/www;` 加 `location /api/ { proxy_pass http://後端/; }`。
+3. 靜態檔案站台中把 `/api/` 反向代理到後端，前端靜態檔案與介面共用同一網域：相當於 nginx 的 `root /data/www;` 加 `location /api/ { proxy_pass http://後端/; }`。這條反向代理規則必須填寫後端。
+
+最長前綴優先；反向代理規則預設將正規化後的路徑原樣轉發，開啟 `stripPrefix` 後去掉前綴再轉發（路徑先依 `//`、`.`、`..` 正規化再去掉前綴，無法藉由點段越過前綴）。
+
+站台的其他設定，如 Host 選項、憑證驗證、轉發標頭、PROXY 協定、負載平衡策略與健康檢查，對反向代理規則同樣生效；壓縮、限流、快取與改寫作用於整個站台。匯入 nginx 時，目前仍只支援站台級 `root` / `alias` 靜態目錄；`location` 級的 `root` / `alias` 不會被匯入為靜態規則，帶 URI 的 `proxy_pass` 會轉換為開啟 `stripPrefix` 的反向代理規則。
+
+儲存時檢查：靜態規則的目錄必須是絕對路徑且不能是設定目錄；反向代理站台中未填寫後端的反向代理規則仍要求填寫請求標頭或開啟去掉路徑前綴（維持原行為）；靜態檔案站台中的反向代理規則必須填寫後端；同一站台內路徑前綴不可重複。
 
 ## 依使用者分流 {#user-routes}
 
@@ -795,7 +823,7 @@ curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/webservice/m
 - 先預覽：依監聽連接埠分組列出每個站台的類型、後端或目錄、來源檔案與行號，以及需要留意的地方（使用了變數的指令、正規表示式 location、缺少憑證的網域等），無法轉換的站台會說明原因；
 - 相同連接埠的站台合併到既有監聽，否則新增監聽；已存在的網域會略過，可以重複匯入；
 - 預設匯入為停用狀態，方便與 nginx 並行逐一核對後再啟用；勾選「匯入後立即啟用」則立即生效（nginx 仍佔用相同連接埠時，新增的監聽會啟動失敗）；
-- 可轉換的內容：`proxy_pass`（含 upstream 的權重、備用與負載平衡策略）、`root` / `alias` 靜態目錄（`autoindex`、`try_files $uri.html`、`error_page 404`）、`return` 跳轉與固定內容、整站 `rewrite` 跳轉、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 層級的分路徑後端、存取控制與跳轉、`listen ... proxy_protocol` 與 `quic`；
+- 可轉換的內容：`proxy_pass`（含 upstream 的權重、備用與負載平衡策略）、站台級 `root` / `alias` 靜態目錄（`autoindex`、`try_files $uri.html`、`error_page 404`）、`return` 跳轉與固定內容、整站 `rewrite` 跳轉、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 層級的反向代理分路徑後端、存取控制與跳轉、`listen ... proxy_protocol` 與 `quic`。location 層級的 `root` / `alias` 目前不會匯入為分路徑靜態規則；
 - `proxy_connect_timeout` 與 `proxy_read_timeout` 轉換為站台的[連線逾時與等待回應標頭逾時](#backend-timeouts)，location / 中的值優先於 server 級，超過上限時按上限匯入；其他 location 中不同的值不會匯入，預覽中會提示；
 - `client_body_timeout` 與 `send_timeout` 轉換為站台的[訪客逾時](#client-timeouts)，各類站台都適用；
 - `auth_request` 會轉換為轉發認證：驗證位址取自驗證子請求 location 的 `proxy_pass`（支援 `set` 變數），登入跳轉取自 `error_page 401 =302`，Authelia 的常見寫法可以直接轉換；只在部分 location 啟用時，轉換為只對指定路徑驗證（「驗證範圍」）；

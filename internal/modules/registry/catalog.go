@@ -10,6 +10,7 @@ type Info = module.Info
 var Catalog = []Info{
 	{ID: "portforward", Title: "端口转发"},
 	{ID: "protoroute", Title: "协议分流"},
+	{ID: "proxy", Title: "正向代理"},
 	{ID: "ddns", Title: "动态域名"},
 	{ID: "stun", Title: "STUN 穿透"},
 	{ID: "tailscale", Title: "Tailscale 组网"},
@@ -24,6 +25,7 @@ var Catalog = []Info{
 	{ID: "knock", Title: "端口敲门"},
 	{ID: "wol", Title: "网络唤醒"},
 	{ID: "webterminal", Title: "Web 终端"},
+	{ID: "bastion", Title: "SSH 堡垒机"},
 	{ID: "cron", Title: "计划任务"},
 	{ID: "docker", Title: "Docker 管理"},
 	{ID: "webdav", Title: "WebDAV 服务"},

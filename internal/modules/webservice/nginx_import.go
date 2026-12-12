@@ -1568,7 +1568,7 @@ func (c *nginxConverter) convertLocation(d *ngDirective) {
 		switch x.Name {
 		case "root", "alias", "try_files", "autoindex":
 			if pass == nil {
-				c.warn("location %s 的静态目录未导入，Gately 的站点只能有一种类型", p)
+				c.warn("location %s 的静态目录未导入，可在站点中手动添加静态分路径规则", p)
 				return
 			}
 		}

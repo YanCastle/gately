@@ -23,6 +23,10 @@
       "title": "Roteamento por protocolo",
       "desc": "Compartilhe portas por protocolo, SNI e Host, no lugar do sslh e do roteamento SNI do haproxy"
     },
+    "proxy": {
+      "title": "Proxy direto",
+      "desc": "Proxy direto SOCKS5 e HTTP com roteamento por regras"
+    },
     "ddns": {
       "title": "DNS dinâmico",
       "desc": "Atualiza os registros DNS automaticamente quando seu IP público muda"
@@ -182,6 +186,10 @@
     },
     "about": {
       "title": "Sobre"
+    },
+    "bastion": {
+      "title": "Bastion SSH",
+      "desc": "Gerenciar hosts de back-end, contas do bastião e registros de acesso SSH"
     }
   },
   "tabs": {

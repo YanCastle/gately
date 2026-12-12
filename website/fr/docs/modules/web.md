@@ -458,20 +458,48 @@ Avec une base GeoIP importée, l'interface d'administration indique la localisat
 
 ## Backends par chemin
 
-Pour un site en proxy inverse, envoyez les requêtes sous un préfixe de chemin vers d'autres backends, comme `location /api/ { proxy_pass ...; }` de nginx. Ajoutez-les sous « Backends par chemin » dans la page « Général » de l'éditeur de site.
+Donnez un traitement propre aux requêtes sous un préfixe de chemin, comme un bloc `location` nginx. Ajoutez-les sous « Backends par chemin » dans la page « Général » de l'éditeur de site. Chaque règle a un type :
+
+- **Proxy inverse** (par défaut) : envoie les requêtes correspondantes aux backends de cette règle ;
+- **Fichiers statiques** : renvoie les requêtes correspondantes comme fichiers du répertoire de cette règle.
+
+Les sites en proxy inverse comme les sites de fichiers statiques peuvent avoir des règles par chemin. Sur un site en proxy inverse, les requêtes qui ne correspondent à aucune règle vont aux backends du site ; sur un site de fichiers statiques, elles sont servies depuis le répertoire statique du site. Les deux types de règle peuvent être utilisés sur les deux types de site ; une règle de proxy inverse sur un site de fichiers statiques doit spécifier ses propres backends, car ce site n'a pas de backends à hériter.
+
+### Règles de proxy inverse
 
 | Champ | Description |
 | --- | --- |
-| `prefix` | Un préfixe de chemin comme `/api/`. La correspondance respecte les frontières de segments de chemin : `/api` et `/api/` correspondent tous deux à `/api` et `/api/x`, mais pas à `/apix` |
-| `targets` | Les backends de ce chemin, écrits comme les backends du site. Lorsque le champ est vide, les backends du site sont utilisés et seuls les en-têtes ci-dessous sont ajoutés |
-| `requestHeaders` | En-têtes de requête ajoutés pour ce chemin, un `Key: Value` par ligne. Ils sont appliqués après ceux du site, et un en-tête du même nom remplace celui du site |
+| `prefix` | Un préfixe de chemin comme `/api/`. La correspondance respecte les frontières de segments de chemin : `/api` et `/api/` correspondent tous deux à `/api` et `/api/x`, mais pas à `/apix`. Les préfixes doivent être uniques dans un site |
+| `targets` | Les backends de ce chemin, écrits comme les backends du site. Vide sur un site en proxy inverse utilise les backends du site et ajoute seulement les en-têtes ci-dessous ; obligatoire sur un site de fichiers statiques |
+| `requestHeaders` | En-têtes de requête ajoutés pour ce chemin, un `Key: Value` par ligne. Ils sont appliqués après ceux du site, et un en-tête du même nom remplace celui du site. S'applique uniquement aux règles de proxy inverse |
 | `stripPrefix` | Si activé, le préfixe du chemin est retiré avant la transmission : `/api/zyqd/abc` arrive au backend sous la forme `/abc`, comme nginx `proxy_pass http://backend/;`. Le chemin de l'adresse du backend est placé devant le chemin restant ; la query est conservée. Désactivé par défaut |
-| `upstreamH2c` | Indique si ce chemin se connecte aux backends http:// en HTTP/2 en clair (h2c) : non défini, le réglage du site s'applique ; `true` l'active, `false` le désactive. Quand un domaine sert des pages web et du gRPC (comme NetBird), laissez le réglage du site désactivé et mettez `true` uniquement sur les chemins gRPC. Un chemin qui suit le backend du site et ne change que h2c ouvre ses propres connexions vers ce même backend |
+| `upstreamH2c` | Indique si ce chemin se connecte aux backends http:// en HTTP/2 en clair (h2c) : non défini, le réglage du site s'applique ; `true` l'active, `false` le désactive. Quand un domaine sert des pages web et du gRPC (comme NetBird), laissez le réglage du site désactivé et mettez `true` uniquement sur les chemins gRPC. Un chemin qui suit le backend du site et ne change que h2c ouvre ses propres connexions vers ce même backend ; un site de fichiers statiques n'a pas de réglage h2c à hériter |
 
-- Le préfixe le plus long l'emporte. Par défaut le chemin est transmis tel quel ; avec `stripPrefix`, le préfixe est d'abord retiré (le chemin est normalisé pour `//`, `.` et `..` avant le retrait, les segments point ne peuvent donc pas contourner le préfixe) ;
-- À l'import nginx, un `proxy_pass` avec URI comme `location /api/ { proxy_pass http://backend/; }` devient une règle avec `stripPrefix` activé ; si l'URI est identique au préfixe ou absent, le chemin est transmis tel quel ;
-- Les autres réglages du site, comme l'option Host, la vérification du certificat, les en-têtes transmis, le protocole PROXY, la politique de répartition de charge et les vérifications d'état, s'appliquent à chaque backend par chemin ;
-- La compression, la limitation de débit, le cache et les réécritures s'appliquent à l'ensemble du site.
+### Règles de fichiers statiques
+
+| Champ | Description |
+| --- | --- |
+| `prefix` | Un préfixe de chemin, écrit et comparé comme une règle de proxy inverse, avec frontières de segments et priorité au préfixe le plus long. Les préfixes doivent être uniques dans un site |
+| Répertoire statique | Un chemin absolu. Il ne peut pas être le répertoire de configuration de Gately ni s'y trouver ; un répertoire parent contenant le répertoire de configuration est autorisé, et ce répertoire de configuration est masqué |
+| Retirer le préfixe `stripPrefix` | Désactivé (par défaut) : le chemin complet de la requête est recherché dans le répertoire, comme nginx `location /assets/ { root /data/www; }`, où `/assets/a.js` correspond à `/data/www/assets/a.js`. Activé : le préfixe est retiré avant la recherche, comme nginx `alias`, où `/assets/a.js` correspond à `/data/www/a.js` |
+| Listage de répertoire | Configuré pour le répertoire et les options de cette règle ; même sens que « Fichiers statiques » dans [Types de site](#site-types) |
+| URL sans extension | Si un fichier manque, essaie aussi `chemin.html` et `chemin/index.html`, comme nginx `try_files $uri $uri.html $uri/index.html` |
+| Repli SPA | Si aucun fichier n'est trouvé et que le chemin n'est pas une ressource statique courante, renvoie le `index.html` du répertoire, comme nginx `try_files $uri /index.html` ; les scripts, styles, images et polices manquants renvoient toujours 404 |
+| Page 404 | Un chemin relatif dans le répertoire, comme `404.html`, renvoyé avec le statut 404 |
+
+Les quatre options ci-dessus sont définies séparément pour chaque règle statique et n'héritent pas des réglages de fichiers statiques du site. Les règles statiques utilisent les en-têtes de réponse, la compression, l'authentification, le contrôle d'accès, les règles de chemin, les pages d'erreur et les journaux d'accès du site ; la compression préfère également les fichiers précompressés `.br` / `.gz` dans le même répertoire. Les en-têtes de requête, le h2c, la répartition de charge et les autres options de proxy inverse ne s'appliquent pas aux règles statiques.
+
+### Usages courants
+
+1. Sur un site en proxy inverse, servez `/static/` ou `/assets/` depuis un répertoire local et continuez à mandater le reste en proxy inverse : comme nginx `location /assets/ { alias /data/www/assets/; }` plus un `proxy_pass` au niveau du site.
+2. Sur un site en proxy inverse, ajoutez une règle statique avec le préfixe `/` pour servir tout le site en statique, puis utilisez un préfixe plus long comme `/api/` pour le proxy inverse vers un backend ; le backend du site doit toujours être renseigné, mais il ne sera pas utilisé. Comme nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`.
+3. Sur un site de fichiers statiques, envoyez `/api/` en proxy inverse vers un backend pour que le frontend et l'API partagent un domaine : comme nginx `root /data/www;` plus `location /api/ { proxy_pass http://backend/; }`. Cette règle de proxy inverse doit spécifier un backend.
+
+Le préfixe le plus long l'emporte. Les règles de proxy inverse transmettent le chemin normalisé sans changement par défaut ; avec `stripPrefix`, le préfixe est d'abord retiré (le chemin est normalisé pour `//`, `.` et `..` avant le retrait, les segments à point ne peuvent donc pas contourner le préfixe).
+
+Les autres réglages du site, comme l'option Host, la vérification du certificat, les en-têtes transmis, le protocole PROXY, la politique de répartition de charge et les vérifications d'état, s'appliquent aux règles de proxy inverse ; la compression, la limitation de débit, le cache et les réécritures s'appliquent à tout le site. À l'import nginx, seuls les répertoires statiques `root` / `alias` au niveau du site sont actuellement pris en charge : les directives `root` / `alias` au niveau d'un location ne sont pas importées comme règles statiques. Un `proxy_pass` avec URI devient toujours une règle de proxy inverse avec `stripPrefix` activé.
+
+Validation à l'enregistrement : le répertoire d'une règle statique doit être absolu et ne peut pas être le répertoire de configuration ; une règle de proxy inverse sans backends sur un site en proxy inverse nécessite toujours des en-têtes de requête ou l'activation du retrait de préfixe (comportement inchangé) ; une règle de proxy inverse sur un site de fichiers statiques doit spécifier des backends ; les préfixes de chemin doivent être uniques dans un site.
 
 ## Répartir par utilisateur {#user-routes}
 
@@ -794,7 +822,7 @@ Le bouton « Importer nginx » en haut de la page convertit des sites nginx exis
 - Aperçu d'abord : les sites sont regroupés par port d'écoute, avec pour chacun le type, le backend ou le répertoire, le fichier source et le numéro de ligne, ainsi que les points d'attention (directives utilisant des variables, location en expression régulière, domaines sans certificat, etc.) ; les sites non convertibles sont listés avec la raison ;
 - Les sites d'un même port sont ajoutés à l'écouteur existant, sinon un nouvel écouteur est créé ; les domaines déjà présents sont ignorés, l'import peut donc être relancé sans risque ;
 - Par défaut, les sites sont importés désactivés, pour être vérifiés un par un en parallèle de nginx avant activation ; cochez « Activer dès l'import » pour qu'ils s'appliquent immédiatement (si nginx occupe encore le même port, le nouvel écouteur ne démarre pas) ;
-- Éléments convertis : `proxy_pass` (y compris poids, secours et politique de répartition de charge des upstream), répertoires statiques `root` / `alias` (`autoindex`, `try_files $uri.html`, `error_page 404`), redirections et contenu fixe `return`, redirections `rewrite` de tout le site, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, backends par chemin, contrôle d'accès et redirections au niveau des location, `listen ... proxy_protocol` et `quic` ;
+- Éléments convertis : `proxy_pass` (y compris poids, secours et politique de répartition de charge des upstream), répertoires statiques `root` / `alias` au niveau du site (`autoindex`, `try_files $uri.html`, `error_page 404`), redirections et contenu fixe `return`, redirections `rewrite` de tout le site, `add_header`, `proxy_set_header`, `gzip`, `allow` / `deny`, backends de proxy inverse par chemin, contrôle d'accès et redirections au niveau des location, `listen ... proxy_protocol` et `quic`. Les directives `root` / `alias` au niveau d'un location ne sont pas actuellement importées comme règles statiques par chemin ;
 - `proxy_connect_timeout` et `proxy_read_timeout` deviennent les [délais de connexion et d'en-têtes de réponse](#backend-timeouts) du site ; la valeur de location / l'emporte sur le niveau server et les valeurs au-delà de la limite sont importées à la limite. Les valeurs différentes dans d'autres locations ne sont pas importées, l'aperçu le signale ;
 - `client_body_timeout` et `send_timeout` deviennent les [délais des visiteurs](#client-timeouts) du site, pour tous les types de site ;
 - `auth_request` est converti en authentification déléguée : l'adresse de vérification est reprise du `proxy_pass` de la location de la sous-requête d'authentification (variables `set` prises en charge), et la redirection de connexion de `error_page 401 =302` ; les configurations Authelia courantes se convertissent directement. Si l'authentification n'est active que sur certaines location, le « Périmètre d'authentification » est limité aux chemins concernés ;
