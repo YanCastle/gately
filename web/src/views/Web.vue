@@ -3104,5 +3104,19 @@ onMounted(async () => {
   .inline {
     margin-left: 0;
   }
+  /* 手机上分路径行换行：前缀、类型与删除按钮占一行，后端或目录整行显示，避免输入框被挤得过窄 */
+  .location-row {
+    flex-wrap: wrap;
+  }
+  .location-prefix {
+    width: 100px;
+  }
+  .location-type-select {
+    width: 118px;
+  }
+  .location-targets,
+  .location-root {
+    flex: 1 1 100%;
+  }
 }
 </style>
