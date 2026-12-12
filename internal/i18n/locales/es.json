@@ -1152,6 +1152,7 @@
   "偏执等级应为 1~4": "El nivel de paranoia debe estar entre 1 y 4",
   "停止旧容器失败: %w": "Error al detener el contenedor antiguo: %w",
   "停止模块 %s 失败: %v": "Error al detener el módulo %s: %v",
+  "停止规则超时，仍有连接未退出": "Se agotó el tiempo al detener la regla; aún quedan conexiones activas",
   "停用共享密钥时请至少添加一个启用的身份，否则规则不接受任何敲门": "Al desactivar las claves compartidas, añade al menos una identidad activada; si no, la regla no acepta ningún knock",
   "健康检查": "Comprobación de salud",
   "健康检查参数超出范围（间隔 1-3600 秒、超时 1-60 秒、次数 1-20）": "Parámetros de comprobación de estado fuera de rango (intervalo 1-3600 s, tiempo de espera 1-60 s, reintentos 1-20)",

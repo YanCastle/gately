@@ -51,6 +51,8 @@ type runner struct {
 	listenErrors []string
 	// listening 为监听成功的端口
 	listening []int
+	// conns 记录当前处理的客户端连接，停止规则时主动关闭，避免半开连接让 Stop 等待到握手超时
+	conns sync.Map
 }
 
 func newRunner(rule Rule, settings Settings, log *logbuf.Logger, routes *routeSelector) *runner {
@@ -110,7 +112,37 @@ func (r *runner) stop() {
 		v.(*http.Transport).CloseIdleConnections()
 		return true
 	})
-	r.srv.Stop()
+	// 先关闭已接入的连接，否则 Server.Stop 会等待 classify、relay 等协程，
+	// 一个不发送首字节的客户端就能让规则保存卡到 firstDataTimeout。
+	r.closeConns()
+	done := make(chan struct{})
+	go func() {
+		r.srv.Stop()
+		close(done)
+	}()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			// accept 与关闭存在竞态，停止期间新接入的连接也要关掉
+			r.closeConns()
+		case <-deadline.C:
+			r.log.Warnf("停止规则超时，仍有连接未退出")
+			return
+		}
+	}
+}
+
+func (r *runner) closeConns() {
+	r.conns.Range(func(k, _ any) bool {
+		_ = k.(net.Conn).Close()
+		return true
+	})
 }
 
 // firewallPorts 返回自动放行防火墙需要放行的端口。
@@ -134,7 +166,12 @@ func protocolNames(list []string) string {
 
 // handle 处理一个新连接：先按来源 IP 名单与敲门授权判断，再按首字节区分 SOCKS5、HTTP 与敲门报文。
 func (r *runner) handle(ctx context.Context, conn net.Conn) {
+	r.conns.Store(conn, struct{}{})
+	defer r.conns.Delete(conn)
 	defer conn.Close()
+	// 规则重启或模块停止时立即关闭连接，让 classify/relay 的阻塞读写退出
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	reason := r.filter.Reason(conn.RemoteAddr())
 	// 只要求公网来源敲门时，内网、回环与链路本地来源直接放行；公网来源仍要持有授权
 	if reason == iplist.DenyKnock && r.rule.KnockPublicOnly {

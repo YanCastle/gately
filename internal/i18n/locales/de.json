@@ -1152,6 +1152,7 @@
   "偏执等级应为 1~4": "Der Paranoia-Level muss 1 bis 4 betragen",
   "停止旧容器失败: %w": "Stoppen des alten Containers fehlgeschlagen: %w",
   "停止模块 %s 失败: %v": "Stoppen des Moduls %s fehlgeschlagen: %v",
+  "停止规则超时，仍有连接未退出": "Zeitüberschreitung beim Stoppen der Regel; einige Verbindungen sind noch aktiv",
   "停用共享密钥时请至少添加一个启用的身份，否则规则不接受任何敲门": "Wenn die gemeinsamen Schlüssel deaktiviert sind, fügen Sie mindestens eine aktivierte Identität hinzu, sonst nimmt die Regel kein Anklopfen an",
   "健康检查": "Healthcheck",
   "健康检查参数超出范围（间隔 1-3600 秒、超时 1-60 秒、次数 1-20）": "Parameter der Integritätsprüfung außerhalb des Bereichs (Intervall 1-3600 Sekunden, Timeout 1-60 Sekunden, Anzahl 1-20)",
