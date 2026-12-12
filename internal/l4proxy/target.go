@@ -30,9 +30,18 @@ func NewPicker(hosts []string) *Picker {
 
 // WithProxy 设置连接目标时使用的出站代理（留空直连，update 使用全局更新代理，或 http://、socks5:// 地址）并返回自身。
 // 经代理时只有 TCP 连接走代理，UDP 仍直连；目标域名由代理解析。
+// 每条转发的 TCP 连接各自建立到代理的连接并发送一次 CONNECT：标准 SOCKS5 没有多路复用，
+// 一个 CONNECT 只承载一条 TCP 流，无法在一条代理连接上合并多条转发连接（复用需由代理自身实现）。
 func (p *Picker) WithProxy(setting string) *Picker {
 	p.proxy = setting
 	return p
+}
+
+// ViaProxy 返回当前是否配置了可用的出站代理（update 而更新代理为空时视为直连）。
+// 经代理时拨出连接的对端是代理而不是目标，不能据此判断目标是否在本机。
+func (p *Picker) ViaProxy() bool {
+	u, _ := proxyx.Resolve(p.proxy)
+	return u != nil
 }
 
 // Hosts 返回目标地址列表。

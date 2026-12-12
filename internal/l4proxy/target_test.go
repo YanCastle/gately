@@ -48,6 +48,26 @@ func TestSplitTargetsRejects(t *testing.T) {
 	}
 }
 
+// 是否配置了出站代理：留空、direct、update（更新代理为空）都按直连处理。
+func TestPickerViaProxy(t *testing.T) {
+	cases := []struct {
+		setting string
+		want    bool
+	}{
+		{"", false},
+		{"direct", false},
+		{"update", false},
+		{"http://127.0.0.1:3128", true},
+		{"socks5://u:p@127.0.0.1:1080", true},
+		{"socks5h://127.0.0.1:1080", true},
+	}
+	for _, c := range cases {
+		if got := NewPicker([]string{"127.0.0.1"}).WithProxy(c.setting).ViaProxy(); got != c.want {
+			t.Errorf("ViaProxy(%q) = %v，期望 %v", c.setting, got, c.want)
+		}
+	}
+}
+
 func TestMergeTargetPorts(t *testing.T) {
 	cases := []struct {
 		spec string

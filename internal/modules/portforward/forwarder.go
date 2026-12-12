@@ -205,8 +205,11 @@ func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targ
 		return
 	}
 	defer target.Close()
-	// 目标在本机时登记这一跳，管理界面经此规则访问时能识别出访问路径
-	defer hops.Track(client, target, hops.Hop{Module: "portforward", Rule: rt.rule.Key})()
+	// 目标在本机时登记这一跳，管理界面经此规则访问时能识别出访问路径。
+	// 经出站代理时拨出连接的对端是代理（本机代理时两端都是回环地址），不能据此判断目标在本机
+	if !rt.picker.ViaProxy() {
+		defer hops.Track(client, target, hops.Hop{Module: "portforward", Rule: rt.rule.Key})()
+	}
 	if err := l4proxy.WritePrefix(target, client, rt.rule.ProxyProtocol, nil); err != nil {
 		rt.log.Warnf("%s 发送 PROXY 协议头失败: %v", client.RemoteAddr(), err)
 		return

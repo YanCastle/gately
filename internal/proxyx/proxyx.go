@@ -199,6 +199,8 @@ func Client(setting string, timeout time.Duration, insecure bool) *http.Client {
 // ---- TCP 连接 ----
 
 // Dial 按代理设置建立到 addr 的 TCP 连接：http、https 代理使用 CONNECT 隧道，socks5 代理由代理解析域名。
+// 每次调用都建立一条到代理的新连接：SOCKS5 与 HTTP CONNECT 都没有多路复用，一个隧道只承载一条 TCP 流，
+// 调用方不能把多条连接合并到同一条代理连接上。
 // 未设置代理（含 update 而更新代理为空）时直连，不读取环境变量，与此前 SMTP 等直连行为保持一致。
 func Dial(ctx context.Context, setting, addr string, timeout time.Duration) (net.Conn, error) {
 	return dial(ctx, setting, addr, timeout, true)
