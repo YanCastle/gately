@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -63,11 +62,8 @@ type Exporter struct {
 	sent    atomic.Int64
 	failed  atomic.Int64
 
-	// lastMu 保护最近一次失败的信息：设置页据此显示错误，不需要翻日志
-	lastMu    sync.Mutex
-	lastErr   string
-	lastErrAt time.Time
-	logAt     time.Time
+	// health 记录最近一次失败并限频写日志：设置页据此显示错误，不需要翻日志
+	health sinkHealth
 }
 
 // Status 是导出器的运行状态，供管理后台显示「是否在写、写了多少、报什么错」。
@@ -155,42 +151,16 @@ func (e *Exporter) Stats() (sent, failed, dropped int64) {
 func (e *Exporter) Status() Status {
 	s := Status{Enabled: true, URL: e.cfg.URL, Org: e.cfg.Org, Stream: e.cfg.Stream}
 	s.Sent, s.Failed, s.Dropped = e.sent.Load(), e.failed.Load(), e.dropped.Load()
-	e.lastMu.Lock()
-	s.LastError = e.lastErr
-	if !e.lastErrAt.IsZero() {
-		s.LastErrorAt = e.lastErrAt.Format(time.RFC3339)
-	}
-	e.lastMu.Unlock()
+	s.LastError, s.LastErrorAt = e.health.snapshot()
 	return s
 }
 
 // reportFailure 记录最近一次失败，并按每分钟最多一条的频率写日志：
 // OpenObserve 长时间不可用时，每批都报会刷屏，也会掩盖其它有用的日志。
-func (e *Exporter) reportFailure(err error) {
-	now := time.Now()
-	e.lastMu.Lock()
-	e.lastErr = err.Error()
-	e.lastErrAt = now
-	verbose := e.logAt.IsZero() || now.Sub(e.logAt) >= logErrorInterval
-	if verbose {
-		e.logAt = now
-	}
-	e.lastMu.Unlock()
-	if verbose && e.Logf != nil {
-		e.Logf("写入 OpenObserve 失败（%s，组织 %s，流 %s）：%v", e.cfg.URL, e.cfg.Org, e.cfg.Stream, err)
-	}
-}
+func (e *Exporter) reportFailure(err error) { e.health.failure(err, e.cfg, e.Logf) }
 
 // reportSuccess 在失败后第一次发送成功时清空错误并写一条恢复日志。
-func (e *Exporter) reportSuccess() {
-	e.lastMu.Lock()
-	bad := e.lastErr != ""
-	e.lastErr = ""
-	e.lastMu.Unlock()
-	if bad && e.LogOKf != nil {
-		e.LogOKf("写入 OpenObserve 已恢复（%s，组织 %s，流 %s）", e.cfg.URL, e.cfg.Org, e.cfg.Stream)
-	}
-}
+func (e *Exporter) reportSuccess() { e.health.success(e.cfg, e.LogOKf) }
 
 func (e *Exporter) run() {
 	defer close(e.done)
@@ -255,8 +225,8 @@ func Probe(ctx context.Context, cfg SinkConfig, batch []*BillingRecord) error {
 }
 
 // post 把一批记录以 gzip 压缩的 JSON 数组写入 OpenObserve 的 _json 摄入接口。
-func post(ctx context.Context, client *http.Client, cfg SinkConfig, batch []*BillingRecord) error {
-	body, err := json.Marshal(batch)
+func post(ctx context.Context, client *http.Client, cfg SinkConfig, payload any) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -297,8 +267,13 @@ var retryDelays = []time.Duration{200 * time.Millisecond, time.Second, 3 * time.
 // errExporterStopped 表示导出器已停止，不再重试。
 var errExporterStopped = errors.New("openobserve: exporter stopped")
 
-// sendWithRetry 发送一批记录，网络错误与 5xx 会重试，最终仍失败才计入失败条数。
+// sendWithRetry 发送一批计费记录，网络错误与 5xx 会重试，最终仍失败才计入失败条数。
 func (e *Exporter) sendWithRetry(ctx context.Context, batch []*BillingRecord) error {
+	return postWithRetry(ctx, e.client, e.cfg, batch, &e.stopped)
+}
+
+// postWithRetry 发送任意一批记录：网络错误与 5xx 会退避重试，4xx 直接返回。
+func postWithRetry(ctx context.Context, client *http.Client, cfg SinkConfig, payload any, stopped *atomic.Bool) error {
 	var err error
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
@@ -309,11 +284,11 @@ func (e *Exporter) sendWithRetry(ctx context.Context, batch []*BillingRecord) er
 				return err
 			case <-timer.C:
 			}
-			if e.stopped.Load() {
+			if stopped != nil && stopped.Load() {
 				return errExporterStopped
 			}
 		}
-		if err = e.send(ctx, batch); err == nil {
+		if err = post(ctx, client, cfg, payload); err == nil {
 			return nil
 		}
 		// 4xx 是请求本身有问题（组织、流或凭据不对），重试没有意义
