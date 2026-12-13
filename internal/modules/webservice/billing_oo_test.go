@@ -146,6 +146,9 @@ func startOOSink(t *testing.T, e ooEnv) ooEnv {
 	t.Cleanup(func() {
 		billingSink.Store(nil)
 		sink.Stop()
+		if sent, failed, dropped := sink.Stats(); sent+failed+dropped > 0 {
+			t.Logf("导出统计: sent=%d failed=%d dropped=%d", sent, failed, dropped)
+		}
 		// 设置 GATELY_OO_CLEANUP=1 时删除测试流，方便重复跑；默认保留现场供查看
 		if os.Getenv("GATELY_OO_CLEANUP") == "1" {
 			code, body, err := e.do(t, http.MethodDelete, "/api/"+e.Org+"/streams/"+e.Stream, nil)

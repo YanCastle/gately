@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -123,7 +124,7 @@ func (e *Exporter) run() {
 		if len(batch) == 0 {
 			return
 		}
-		if err := e.send(ctx, batch); err != nil {
+		if err := e.sendWithRetry(ctx, batch); err != nil {
 			e.failed.Add(int64(len(batch)))
 		} else {
 			e.sent.Add(int64(len(batch)))
@@ -193,6 +194,42 @@ func (e *Exporter) send(ctx context.Context, batch []*BillingRecord) error {
 		return &statusError{code: resp.StatusCode}
 	}
 	return nil
+}
+
+// retryDelays 为重试前的等待时间：OpenObserve 短暂不可用或重新加载时，等一会儿通常就能恢复。
+var retryDelays = []time.Duration{200 * time.Millisecond, time.Second, 3 * time.Second}
+
+// errExporterStopped 表示导出器已停止，不再重试。
+var errExporterStopped = errors.New("openobserve: exporter stopped")
+
+// sendWithRetry 发送一批记录，网络错误与 5xx 会重试，最终仍失败才计入失败条数。
+func (e *Exporter) sendWithRetry(ctx context.Context, batch []*BillingRecord) error {
+	var err error
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			timer := time.NewTimer(retryDelays[attempt-1])
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return err
+			case <-timer.C:
+			}
+			if e.stopped.Load() {
+				return errExporterStopped
+			}
+		}
+		if err = e.send(ctx, batch); err == nil {
+			return nil
+		}
+		// 4xx 是请求本身有问题（组织、流或凭据不对），重试没有意义
+		var se *statusError
+		if errors.As(err, &se) && se.code < 500 {
+			return err
+		}
+		if attempt >= len(retryDelays) {
+			return err
+		}
+	}
 }
 
 // statusError 表示 OpenObserve 返回了非 2xx 状态码。
