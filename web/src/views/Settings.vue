@@ -411,6 +411,12 @@
         <SaveBar :dirty="dirty" :saving="saving" @save="saveSettings" @reset="resetSettings" />
       </el-tab-pane>
 
+      <!-- ============ 可观测（OpenObserve 计费日志） ============ -->
+      <el-tab-pane name="observability">
+        <template #label><span class="tab-label"><Database :size="15" />{{ t('settings.tabs.observability') }}</span></template>
+        <OpenObserveSettings />
+      </el-tab-pane>
+
       <!-- ============ 备份与迁移 ============ -->
       <el-tab-pane name="backup">
         <template #label><span class="tab-label"><ArchiveRestore :size="15" />{{ t('settings.tabs.backup') }}</span></template>
@@ -561,6 +567,7 @@ import {
   CircleCheck,
   Code2,
   Copy,
+  Database,
   SlidersHorizontal,
   DoorClosed,
   Download,
@@ -607,13 +614,14 @@ import { locales } from '../i18n/locales'
 import { moduleEnabled, navByModule, navGroups } from '../nav'
 import { beginHold, confirmState } from '../configConfirm'
 import AccessPathChain from '../components/AccessPathChain.vue'
+import OpenObserveSettings from '../components/OpenObserveSettings.vue'
 import type { AccessPath } from '../accessPath'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { labelPosition } = useFormLayout()
-const tabs = ['account', 'access', 'runtime', 'modules', 'backup', 'api']
+const tabs = ['account', 'access', 'runtime', 'modules', 'observability', 'backup', 'api']
 const tab = ref(typeof route.query.tab === 'string' && tabs.includes(route.query.tab) ? route.query.tab : 'account')
 const overlay = ref<InstanceType<typeof RestartOverlay>>()
 

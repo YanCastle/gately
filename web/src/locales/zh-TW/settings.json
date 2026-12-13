@@ -14,7 +14,8 @@
     "runtime": "一般",
     "modules": "功能模組",
     "backup": "備份與遷移",
-    "api": "API"
+    "api": "API",
+    "observability": "可觀測"
   },
   "admin": {
     "title": "管理員帳號",

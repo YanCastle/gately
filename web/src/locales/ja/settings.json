@@ -14,7 +14,8 @@
     "runtime": "一般",
     "modules": "機能モジュール",
     "backup": "バックアップと移行",
-    "api": "API"
+    "api": "API",
+    "observability": "可観測性"
   },
   "admin": {
     "title": "管理者アカウント",

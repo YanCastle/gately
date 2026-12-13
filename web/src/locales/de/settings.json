@@ -14,7 +14,8 @@
     "runtime": "Allgemein",
     "modules": "Module",
     "backup": "Sicherung & Migration",
-    "api": "API"
+    "api": "API",
+    "observability": "Observability"
   },
   "admin": {
     "title": "Administratorkonto",

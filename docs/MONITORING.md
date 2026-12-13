@@ -106,7 +106,7 @@ curl -fsS http://127.0.0.1:16680/api/health
 
 站点可以按域名把访客流量写入 OpenObserve，用于按客户结算；未开启的站点没有额外开销。
 
-1. 「设置 → Web 服务 → 计费日志（OpenObserve）」填写地址（例如 `http://10.0.1.1:5080`）、组织（默认 `default`）、流（默认 `gately_web_billing`）、账号与摄入令牌。
+1. 「设置 → 可观测」或 Web 服务设置里的「计费日志（OpenObserve）」填写地址（例如 `http://10.0.1.1:5080`）、组织（默认 `default`）、流（默认 `gately_web_billing`）、账号与摄入令牌。
 2. 在站点「基本」页打开「计费日志」，或在站点列表中批量开启。
 
 每条记录写入 `{地址}/api/{组织}/{流}/_json`，字段名即 OpenObserve 的列名：

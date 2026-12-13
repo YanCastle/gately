@@ -789,27 +789,8 @@
         </el-form-item>
         <!-- 访问计费日志写入本机 OpenObserve：站点在「基本」页签开启计费日志后才会写入 -->
         <el-divider content-position="left">{{ t('web.billingDivider') }}</el-divider>
-        <el-form-item :label="t('web.billingEnable')">
-          <el-switch v-model="settings.billing.enable" />
-          <div class="form-help">{{ t('web.billingHelp') }}</div>
-        </el-form-item>
-        <template v-if="settings.billing.enable">
-          <el-form-item :label="t('web.billingUrl')">
-            <el-input v-model="settings.billing.url" class="mono" :placeholder="t('web.billingUrlPlaceholder')" />
-          </el-form-item>
-          <el-form-item :label="t('web.billingOrg')">
-            <el-input v-model="settings.billing.org" placeholder="default" />
-          </el-form-item>
-          <el-form-item :label="t('web.billingStream')">
-            <el-input v-model="settings.billing.stream" placeholder="gately_web_billing" />
-          </el-form-item>
-          <el-form-item :label="t('web.billingUser')">
-            <el-input v-model="settings.billing.user" autocomplete="off" />
-          </el-form-item>
-          <el-form-item :label="t('web.billingPassword')">
-            <el-input v-model="settings.billing.password" type="password" show-password autocomplete="new-password" />
-          </el-form-item>
-        </template>
+        <!-- 表单与「设置 › 可观测」共用，这里随 Web 服务设置一起保存 -->
+        <OpenObserveForm :model-value="settings.billing" @patch="patchBilling" />
       </el-form>
       <template #footer>
         <el-button @click="settingsVisible = false">{{ t('common.cancel') }}</el-button>
@@ -884,6 +865,8 @@ import { copyText } from '../composables/useClipboard'
 import { oidcFromAPI, type OIDCSettings } from '../oidc'
 import { type AuthUser, fromAPI } from '../sharedUsers'
 import AccessSettings from '../components/AccessSettings.vue'
+import OpenObserveForm from '../components/OpenObserveForm.vue'
+import type { BillingSettings } from '../billing'
 import IPListsManager from '../components/IPListsManager.vue'
 import NginxImport from '../components/NginxImport.vue'
 import QuickSite from '../components/QuickSite.vue'
@@ -1220,16 +1203,6 @@ const moduleOff = computed(() => moduleEnabled.value === false)
 // WAF 模块是否可用：定制构建可能没有编译 WAF，此时不读取实例，站点中也不显示 WAF 选项
 const wafAvailable = computed(() => navModuleEnabled('waf'))
 const enabling = ref(false)
-// BillingSettings 为访问计费日志写入 OpenObserve 的连接设置
-interface BillingSettings {
-  enable: boolean
-  url: string
-  org: string
-  stream: string
-  user: string
-  password: string
-}
-
 interface WebSettings {
   enable: boolean
   trustedProxies: string[] | null
@@ -1252,6 +1225,14 @@ interface WebSettings {
   billing: BillingSettings
 }
 const settings = ref<WebSettings>()
+
+// patchBilling 按字段更新计费日志连接设置，避免连续修改多个字段时用旧对象覆盖新值
+function patchBilling(key: keyof BillingSettings, value: string | boolean) {
+  if (!settings.value) {
+    return
+  }
+  settings.value.billing = { ...settings.value.billing, [key]: value }
+}
 // ssoDomainSet 表示全局设置中已配置单点登录域，站点的「后台登录免认证」依赖它；打开站点编辑时刷新（读取失败时不提示）
 const ssoDomainSet = ref(true)
 // 定时刷新，标签页在后台时暂停；编辑对话框打开时也暂停，避免列表重新渲染打断编辑。
