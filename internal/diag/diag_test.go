@@ -10,8 +10,14 @@ import (
 	"github.com/wangwanjie/gately/internal/servername"
 )
 
+// testRedactor 用固定的主机名构造脱敏器。主机名取本机值时，若机器名恰好是 http、tcp 这类常见词，
+// 脱敏会把测试数据里的同名正常单词一并替换，用例结果就随机器而变化。
+func testRedactor(configDir string) *Redactor {
+	return newRedactor(configDir, "diag-host", "")
+}
+
 func TestTextRedaction(t *testing.T) {
-	r := NewRedactor("/Users/alice/gately-data")
+	r := testRedactor("/Users/alice/gately-data")
 	cases := []struct{ in, want string }{
 		{"连接 192.168.1.20:8080 失败", "连接 <ipv4:private>:8080 失败"},
 		{"外网地址 8.8.8.8", "外网地址 <ipv4:public>"},
@@ -39,7 +45,7 @@ func TestTextRedaction(t *testing.T) {
 }
 
 func TestAddr(t *testing.T) {
-	r := NewRedactor("")
+	r := testRedactor("")
 	cases := map[string]string{
 		":16680":                  ":16680",
 		"192.168.1.5:80":          "<ipv4:private>:80",
@@ -58,7 +64,7 @@ func TestAddr(t *testing.T) {
 }
 
 func TestSanitizeJSONNoLeak(t *testing.T) {
-	r := NewRedactor("")
+	r := testRedactor("")
 	raw := `{
 	  "settings": {"enable": true, "authSecret": "aff37ff1e099451d97cb2bc50e406f59ea540d93744439325bd3caa05216018d", "autoBanSeconds": 30},
 	  "listeners": [{"id": "a1b2c3d4e5f6a7b8", "name": "家里的NAS", "listen": ":443", "protocol": "tcp",
@@ -84,7 +90,7 @@ func TestSanitizeJSONNoLeak(t *testing.T) {
 }
 
 func TestSanitizeJSONArrayCap(t *testing.T) {
-	r := NewRedactor("")
+	r := testRedactor("")
 	var sb strings.Builder
 	sb.WriteString(`{"ports":[`)
 	for i := 0; i < 150; i++ {
@@ -120,7 +126,7 @@ func TestStackRedaction(t *testing.T) {
 	// 这里要验证的是对任意用户目录的 /home/<user> 替换
 	t.Setenv("HOME", "/nonexistent-gately-home")
 	t.Setenv("USERPROFILE", `C:\nonexistent-gately-home`)
-	r := NewRedactor("/Users/alice/gately-data")
+	r := testRedactor("/Users/alice/gately-data")
 	in := strings.Join([]string{
 		"===== 2026-11-06T14:46:07Z crash | gately v0.6.5 (5302aa1) pid 7 =====",
 		"panic: dial 203.0.113.9:443 for ha.myhome-secret.com: open /Users/alice/gately-data/x.json",
@@ -200,7 +206,7 @@ func TestHostnameWithDashReplaced(t *testing.T) {
 
 // 自由文本里各种写法的凭据都要去掉：请求头的全部内容、带前后缀的密钥名称、以空白分隔取值的命令行参数。
 func TestTextRedactsCredentialForms(t *testing.T) {
-	r := NewRedactor("")
+	r := testRedactor("")
 	leaks := []string{
 		// Authorization 的值是“方案 凭据”两段，Cookie 是多段
 		"请求头 Authorization: Basic dXNlcjpodW50ZXIy",

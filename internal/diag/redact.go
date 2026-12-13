@@ -36,6 +36,14 @@ type literal struct {
 
 // NewRedactor 创建脱敏器。configDir 与主机名、用户目录出现在文本中时会被替换为占位符。
 func NewRedactor(configDir string) *Redactor {
+	host, _ := os.Hostname()
+	return newRedactor(configDir, host, servername.Custom())
+}
+
+// newRedactor 用显式的主机名与自定义服务器名称构造脱敏器。
+// 主机名取不到时传空串，跳过该替换。测试要用到这里，因为主机名无法用环境变量覆盖：
+// 本机 hostname 恰好是 http、tcp 这类常见词时，脱敏会把文本里的同名正常单词一并替换。
+func newRedactor(configDir, host, serverName string) *Redactor {
 	r := &Redactor{}
 	add := func(from, to string, word bool) {
 		from = strings.TrimSpace(from)
@@ -54,13 +62,13 @@ func NewRedactor(configDir string) *Redactor {
 	if home, err := os.UserHomeDir(); err == nil {
 		add(home, "<home>", false)
 	}
-	if host, err := os.Hostname(); err == nil {
+	if host != "" {
 		add(host, "<hostname>", true)
 	}
 	// 自定义服务器名称常含个人或地点信息，并会出现在备份文件名（标识）与通知中
-	if name := servername.Custom(); name != "" {
-		add(name, "<server-name>", true)
-		if label := backup.SanitizeLabel(name); label != "" && label != name {
+	if serverName != "" {
+		add(serverName, "<server-name>", true)
+		if label := backup.SanitizeLabel(serverName); label != "" && label != serverName {
 			add(label, "<server-name>", true)
 		}
 	}
