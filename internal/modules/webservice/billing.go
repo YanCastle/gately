@@ -245,7 +245,8 @@ func bodyAllowedForBilling(method string, status int) bool {
 	if method == http.MethodHead {
 		return false
 	}
-	return status >= 200 && status != http.StatusNoContent && status != http.StatusNotModified && status != http.StatusSwitchingProtocols
+	return status >= 200 && status != http.StatusNoContent && status != http.StatusResetContent &&
+		status != http.StatusNotModified && status != http.StatusSwitchingProtocols
 }
 
 // transportOf 返回请求的传输层：HTTP/3 走 QUIC，其余为 TCP。

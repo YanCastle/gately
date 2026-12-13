@@ -2549,6 +2549,7 @@ async function fetchSettings() {
     Omit<WebSettings, 'oauthProviders' | 'authUsers' | 'oidc'> & { oauthProviders: OAuthProvider[] | null; authUsers: AuthUser[] | null; oidc?: Partial<OIDCSettings> | null }
   >('/api/webservice/settings')
   moduleEnabled.value = s.enable
+  const billing = (s.billing ?? {}) as Partial<BillingSettings>
   return {
     ...s,
     oauthProviders: s.oauthProviders ?? [],
@@ -2557,7 +2558,7 @@ async function fetchSettings() {
     oidc: oidcFromAPI(s.oidc),
     selfServicePassword: !!s.selfServicePassword,
     // 较早版本的后端不返回 billing，补一份空设置，表单才能正常绑定
-    billing: { enable: false, url: '', org: '', stream: '', user: '', password: '', ...(s.billing ?? {}) },
+    billing: { enable: false, url: '', org: '', stream: '', user: '', password: '', ...billing },
   }
 }
 
