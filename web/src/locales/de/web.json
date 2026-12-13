@@ -336,5 +336,19 @@
   "passkeyLogin": "Passkey-Anmeldung",
   "passkeyLoginHelp": "Wenn aktiviert, können gemeinsame Benutzer auf Sites mit gemeinsamen Benutzern {site} (bzw. {oidc} auf der OIDC-Aussteller-Domain) öffnen, Benutzername, Passwort (und Bestätigungscode) bestätigen und einen Passkey registrieren. Danach melden sie sich auf der Anmeldeseite per Fingerabdruck, Gesicht oder PIN an, ohne Passwort und Code. Mit einer Single-Sign-On-Domain gilt der Passkey auf allen Sites dieser Domain, sonst nur auf der Domain der Registrierung. Erfordert HTTPS (oder localhost) und Zugriff über einen Domainnamen; IP-Adressen werden nicht unterstützt. Gespeichert wird nur der öffentliche Schlüssel; Administratoren können Passkeys in der Benutzerbearbeitung löschen",
   "textVarsHelp": "Inhalt und Antwort-Header fester Textseiten sowie Anfrage-Header der Reverse-Proxys akzeptieren {'{host}'} {'{port}'} {'{path}'} {'{args}'} {'{ClientIP}'}, {'{1}'} (der von * in der Site-Domain erfasste Teil), {'{STUN_规则名_PORT}'} und die übrigen Weiterleitungsvariablen",
-  "headerVarsHelp": "Anfrage-Header-Werte (zum Backend) akzeptieren {'{host}'}, {'{1}'} (der von * in der Site-Domain erfasste Teil), {'{path}'}, {'{ClientIP}'}, {'{STUN_规则名_PORT}'} u. a.; sie werden je Anfrage ersetzt, z. B. X-Tenant: {'{1}'}"
+  "headerVarsHelp": "Anfrage-Header-Werte (zum Backend) akzeptieren {'{host}'}, {'{1}'} (der von * in der Site-Domain erfasste Teil), {'{path}'}, {'{ClientIP}'}, {'{STUN_规则名_PORT}'} u. a.; sie werden je Anfrage ersetzt, z. B. X-Tenant: {'{1}'}",
+  "telemetryTitle": "Telemetrie-Export",
+  "telemetryEnable": "Metriken-Export aktivieren",
+  "telemetryHelp": "Schreibt in jedem Intervall Site-Zugriffe (auch ohne Abrechnungsprotokolle), Portweiterleitung, Host-CPU und -Netzwerk, Go-Runtime und Sicherheitsereignisse nach OpenObserve.",
+  "telemetryInterval": "Sampling-Intervall (Sekunden)",
+  "telemetryAccess": "Site-Zugriffe",
+  "telemetryPortForward": "Portweiterleitung",
+  "telemetryHost": "Host",
+  "telemetryRuntime": "Go-Runtime",
+  "telemetrySecurity": "Sicherheitsereignisse",
+  "telemetryStatus": "Exportstatus",
+  "telemetryStream": "Stream",
+  "telemetryStats": "Geschrieben {sent}, fehlgeschlagen {failed}, verworfen {dropped}",
+  "telemetryNoConnection": "Zuerst die OpenObserve-Verbindung unter Abrechnungsprotokollen eingeben.",
+  "telemetryLastRun": "Letzte Stichprobe: {time}"
 }

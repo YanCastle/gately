@@ -336,5 +336,19 @@
   "passkeyLogin": "Connexion par Passkey",
   "passkeyLoginHelp": "Une fois activée, les utilisateurs partagés peuvent ouvrir {site} sur les sites qui utilisent les utilisateurs partagés (ou {oidc} sur le domaine émetteur OIDC), vérifier leur nom d'utilisateur, mot de passe (et code de vérification) puis enregistrer une Passkey. Ils se connectent ensuite depuis la page de connexion par empreinte, visage ou code PIN, sans mot de passe ni code. Avec un domaine d'authentification unique, la Passkey fonctionne sur tous les sites de ce domaine ; sinon uniquement sur le domaine d'enregistrement. HTTPS (ou localhost) et un accès par nom de domaine sont requis ; les adresses IP ne sont pas prises en charge. Seule la clé publique est stockée et les administrateurs peuvent supprimer les Passkeys dans l'éditeur d'utilisateur",
   "textVarsHelp": "Le contenu et les en-têtes de réponse d'un texte fixe, ainsi que les en-têtes de requête du reverse proxy, acceptent {'{host}'} {'{port}'} {'{path}'} {'{args}'} {'{ClientIP}'}, {'{1}'} (partie couverte par * dans le domaine du site), {'{STUN_规则名_PORT}'} et les autres variables de redirection",
-  "headerVarsHelp": "Les valeurs des en-têtes de requête (vers le backend) acceptent {'{host}'}, {'{1}'} (partie couverte par * dans le domaine du site), {'{path}'}, {'{ClientIP}'}, {'{STUN_规则名_PORT}'}, etc., remplacées à chaque requête ; exemple : X-Tenant: {'{1}'}"
+  "headerVarsHelp": "Les valeurs des en-têtes de requête (vers le backend) acceptent {'{host}'}, {'{1}'} (partie couverte par * dans le domaine du site), {'{path}'}, {'{ClientIP}'}, {'{STUN_规则名_PORT}'}, etc., remplacées à chaque requête ; exemple : X-Tenant: {'{1}'}",
+  "telemetryTitle": "Export de la télémétrie",
+  "telemetryEnable": "Activer l'export des métriques",
+  "telemetryHelp": "Écrit à chaque intervalle les accès aux sites (y compris ceux sans journaux de facturation), le transfert de ports, le CPU et le réseau de l'hôte, le runtime Go et les événements de sécurité dans OpenObserve.",
+  "telemetryInterval": "Intervalle d'échantillonnage (secondes)",
+  "telemetryAccess": "Accès aux sites",
+  "telemetryPortForward": "Transfert de ports",
+  "telemetryHost": "Hôte",
+  "telemetryRuntime": "Runtime Go",
+  "telemetrySecurity": "Événements de sécurité",
+  "telemetryStatus": "État de l'export",
+  "telemetryStream": "Flux",
+  "telemetryStats": "Écrits {sent}, échecs {failed}, rejetés {dropped}",
+  "telemetryNoConnection": "Renseignez d'abord la connexion OpenObserve dans les journaux de facturation.",
+  "telemetryLastRun": "Dernier échantillon : {time}"
 }

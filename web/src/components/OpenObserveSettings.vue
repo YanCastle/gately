@@ -39,6 +39,7 @@
       </el-form>
     </div>
   </div>
+  <TelemetrySettings :billing="billing" />
 </template>
 
 <script setup lang="ts">
@@ -50,6 +51,7 @@ import { api } from '../api'
 import { useFormLayout } from '../composables/useIsMobile'
 import type { BillingSettings, BillingStatus } from '../billing'
 import OpenObserveForm from './OpenObserveForm.vue'
+import TelemetrySettings from './TelemetrySettings.vue'
 
 // 设置页的计费日志连接卡片：先取回完整的 Web 服务设置，只替换 billing 再整体保存，
 // 避免把其他设置（可信代理、认证用户等）改回默认值。
@@ -169,5 +171,9 @@ onUnmounted(() => {
 }
 .billing-status-error {
   color: var(--el-color-danger);
+}
+
+.g-card + .g-card {
+  margin-top: 16px;
 }
 </style>
