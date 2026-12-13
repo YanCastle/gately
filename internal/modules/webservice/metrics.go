@@ -281,6 +281,18 @@ func (m *Module) Metrics() []module.Sample {
 		add("gately_site_response_bytes_total", "Total response bytes of the site", module.MetricCounter, r.labels, float64(bytes))
 	}
 	for _, r := range rows {
+		add("gately_site_billable_requests_total", "Requests counted for billing logs of the site", module.MetricCounter, r.labels, float64(r.h.stats.BillableRequests.Load()))
+	}
+	for _, r := range rows {
+		add("gately_site_billable_bytes_total", "Uncompressed response bytes counted for billing logs of the site", module.MetricCounter, r.labels, float64(r.h.stats.BillableBytes.Load()))
+	}
+	// 计费导出是尽力而为的：队列满时丢弃、写入失败时重试后丢弃，两者都要能看见才能对账
+	if e := currentBilling(); e != nil {
+		_, failed, dropped := e.Stats()
+		add("gately_billing_failed_total", "Billing records that failed to reach OpenObserve", module.MetricCounter, nil, float64(failed))
+		add("gately_billing_dropped_total", "Billing records dropped because the queue was full", module.MetricCounter, nil, float64(dropped))
+	}
+	for _, r := range rows {
 		_, st := r.h.metrics.totals()
 		for c := 2; c <= 5; c++ {
 			add("gately_site_responses_total", "Responses of the site by status class", module.MetricCounter, with(r.labels, "class", strconv.Itoa(c)+"xx"), float64(st[c]))

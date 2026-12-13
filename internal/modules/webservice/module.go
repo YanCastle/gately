@@ -270,6 +270,7 @@ func (m *Module) Start(ctx context.Context) error {
 	go m.ipListRefresher(ctx)
 	m.syncReplayLocked()
 	m.syncPanelMDNSLocked()
+	m.syncBillingLocked()
 	if !m.cfg.Settings.Enable {
 		m.logs.Add(logbuf.LevelInfo, "", "Web 服务模块已禁用")
 		return nil
@@ -289,6 +290,8 @@ func (m *Module) Stop() error {
 	for key := range m.runners {
 		m.stopLocked(key)
 	}
+	// 监听已停止，不再产生计费记录，把队列里剩下的发完
+	stopBilling()
 	_ = mdns.Set(panelMDNSOwner, nil)
 	// 同步撤销自动放行，进程退出前关闭端口
 	m.fw.ClearAll()
@@ -548,6 +551,7 @@ func (m *Module) Routes(r module.Router) {
 		}
 		s.AuthUsers = maskAuthUsers(s.AuthUsers)
 		s.OIDC = maskOIDC(s.OIDC)
+		s.Billing = maskBilling(s.Billing)
 		httpx.OK(w, s)
 	})
 	// 查看被脱敏的密钥明文，路径含 secrets 片段，按写权限鉴权，只读账号与只读令牌无法调用。
@@ -697,6 +701,15 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.TrustedProxies = cleanList(s.TrustedProxies)
+	// 计费写入设置：密码被脱敏或留空时沿用原值
+	bill := s.Billing
+	crud.KeepSecret(old.Billing.Password, &bill.Password)
+	bill.normalize()
+	if err := bill.Validate(); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "计费日志：%v", err)
+		return
+	}
+	s.Billing = bill
 	// 省略的认证用户相关字段沿用原值（原值已规范化），提供的字段照常校验
 	s.AuthUsers, s.SSODomains, s.SelfServicePassword, s.OIDC = old.AuthUsers, old.SSODomains, old.SelfServicePassword, old.OIDC
 	s.SSODomain = ""
@@ -751,6 +764,8 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	m.applyOAuthLocked()
 	m.applyUsersLocked(s)
+	// 计费写入设置的变化立即生效：旧导出器停掉，按新设置重建
+	m.syncBillingLocked()
 	m.auth.marker.set(s.AuthMarkerKey)
 	if s.AuthMarkerKey != old.AuthMarkerKey {
 		m.auth.backends.reset()
@@ -784,6 +799,7 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.AuthUsers = maskAuthUsers(s.AuthUsers)
 	s.OIDC = maskOIDC(s.OIDC)
+	s.Billing = maskBilling(s.Billing)
 	httpx.OK(w, s)
 }
 

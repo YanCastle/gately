@@ -189,6 +189,8 @@ type Site struct {
 	ResponseHeaders []string `json:"responseHeaders"`
 	CORS            bool     `json:"cors"`
 	AccessLog       bool     `json:"accessLog"`
+	// BillingLog 为 true 时把本站点的访问计费记录写入 OpenObserve（见 billing.go），未开启时没有额外开销
+	BillingLog bool `json:"billingLog"`
 	// WAF 为引用的 WAF 实例 key，留空不检查；实例不存在或停用时放行
 	WAF string `json:"waf"`
 	// ErrorPage 为 404 与 5xx 错误页的样式，以及（反向代理站点）拦截后端错误的设置，见 errorpages.go。
@@ -311,6 +313,8 @@ type Settings struct {
 	// AuthMarkerKey 为认证标记密钥（至少 16 个字符），双层 Gately（外层只做 WAF、内层负责认证）两端填写相同的值：
 	// 内层给受信任的已登录用户签发认证标记，外层开启信任后端 Gately 的认证标记的站点据此放行。留空不启用
 	AuthMarkerKey string `json:"authMarkerKey"`
+	// Billing 为 Web 访问计费日志写入 OpenObserve 的连接设置，站点开启计费日志后生效
+	Billing BillingSettings `json:"billing"`
 }
 
 type fileConfig struct {

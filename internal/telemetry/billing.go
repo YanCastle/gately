@@ -29,6 +29,17 @@ const (
 	BytesInSourceNone     = "none"     // 两者都拿不到
 )
 
+// BytesSourceExcluded 表示该请求不计费，计费字节按 0 记录。
+const BytesSourceExcluded = "excluded"
+
+// 计费记录的排除原因：这些请求写入记录但不计费。
+const (
+	ExcludeAdmin     = "admin"
+	ExcludeDeny      = "deny"
+	ExcludeClosed    = "closed"
+	ExcludeUnmatched = "unmatched"
+)
+
 // estimateRatio 为拿不到压缩前长度时，按线缆字节估算正文长度的倍数。
 const estimateRatio = 3
 

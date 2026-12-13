@@ -55,6 +55,9 @@ type SiteStats struct {
 	Requests atomic.Int64
 	Active   atomic.Int64
 	Errors   atomic.Int64
+	// BillableRequests 与 BillableBytes 为计费日志统计的计费请求数与计费字节（压缩前），供对照 OpenObserve 对账
+	BillableRequests atomic.Int64
+	BillableBytes    atomic.Int64
 	// Blocked 为按原因分的拦截次数
 	Blocked [blockKinds]atomic.Int64
 }
@@ -1105,6 +1108,16 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	admin := ""
 	if h.site.AccessLog || h.auth.recordsVisits() || h.site.WAF != "" {
 		admin = httpx.SessionUser(r)
+	}
+	// 计费日志：只在站点开启时挂载采集，未开启时只有这一次布尔判断。
+	// 计数器经请求上下文交给压缩中间件统计压缩前字节，请求体包一层计数读取器；
+	// 这个 defer 在下面的收尾逻辑之后执行，此时状态码与字节数都已确定
+	if h.site.BillingLog {
+		bill := &billingCapture{}
+		r = bill.attach(r)
+		// 响应头必须在写出之前设置，访客可据此与服务端记录对上
+		rec.Header().Set(billingIDHeader, bill.requestID)
+		defer func() { bill.emit(h, r, rec, client, admin, start, origPath) }()
 	}
 	// trusted 表示请求带有本站点 Gately 认证的有效凭据且站点开启了信任已认证用户（#81），
 	// 在访问控制通过后、WAF 之前判断，见下方 pipeline 的选择与 defer 中的路径探测上报

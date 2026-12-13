@@ -42,6 +42,7 @@ type SiteRef struct {
 type SiteBatchOptions struct {
 	Compress         *bool `json:"compress,omitempty"`
 	AccessLog        *bool `json:"accessLog,omitempty"`
+	BillingLog       *bool `json:"billingLog,omitempty"`
 	CORS             *bool `json:"cors,omitempty"`
 	ForwardedHeaders *bool `json:"forwardedHeaders,omitempty"`
 	DenyClose        *bool `json:"denyClose,omitempty"`
@@ -52,7 +53,7 @@ type SiteBatchOptions struct {
 }
 
 func (o *SiteBatchOptions) empty() bool {
-	return o == nil || (o.Compress == nil && o.AccessLog == nil && o.CORS == nil && o.ForwardedHeaders == nil && o.DenyClose == nil && o.WAF == nil && o.ErrorPage == nil)
+	return o == nil || (o.Compress == nil && o.AccessLog == nil && o.BillingLog == nil && o.CORS == nil && o.ForwardedHeaders == nil && o.DenyClose == nil && o.WAF == nil && o.ErrorPage == nil)
 }
 
 // SiteBatchRequest 为 POST /sites/batch 的请求体。
@@ -172,6 +173,7 @@ func applyBatchOptions(s *Site, o *SiteBatchOptions) bool {
 	}
 	set(&s.Compress, o.Compress)
 	set(&s.AccessLog, o.AccessLog)
+	set(&s.BillingLog, o.BillingLog)
 	set(&s.CORS, o.CORS)
 	set(&s.ForwardedHeaders, o.ForwardedHeaders)
 	set(&s.DenyClose, o.DenyClose)
