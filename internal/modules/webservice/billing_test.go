@@ -270,4 +270,23 @@ func TestBillingMetricsExposeStatus(t *testing.T) {
 			t.Errorf("指标 %s 缺少 status=\"200\" 的样本", name)
 		}
 	}
+
+	// 渲染成 Prometheus 文本，确认导出的样本确实带 status 标签
+	w := httptest.NewRecorder()
+	m.handleMetrics(w, httptest.NewRequest(http.MethodGet, "/api/metrics", nil))
+	text := w.Body.String()
+	checked := 0
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "gately_site_billable_") && !strings.HasPrefix(line, "gately_site_response_status_") {
+			continue
+		}
+		if !strings.Contains(line, `status="200"`) {
+			t.Errorf("指标样本缺少 status 标签: %s", line)
+		}
+		checked++
+		t.Logf("指标样本: %s", line)
+	}
+	if checked < 3 {
+		t.Errorf("只找到 %d 条带状态的计费/响应指标样本", checked)
+	}
 }
