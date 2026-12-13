@@ -1,0 +1,200 @@
+package telemetry
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// 批量导出的默认参数。OpenObserve 是本地服务，按秒级批量发送即可，不需要本地落盘。
+const (
+	defaultBatchSize = 500
+	defaultInterval  = time.Second
+	defaultTimeout   = 5 * time.Second
+	// maxQueue 限制待发记录条数：队列满时丢弃新记录，不阻塞请求处理。
+	maxQueue = 8192
+)
+
+// SinkConfig 是写入 OpenObserve 的连接参数。
+type SinkConfig struct {
+	// URL 为 OpenObserve 地址，例如 http://127.0.0.1:5080
+	URL string
+	// Org 为组织名，写入路径 /api/{org}/{stream}/_json
+	Org    string
+	Stream string
+	// User 与 Password 为 Basic 认证凭据；Password 通常填摄入令牌
+	User     string
+	Password string
+	// BatchSize 与 Interval 控制批量大小与最长等待时间，为 0 时用默认值
+	BatchSize int
+	Interval  time.Duration
+	Timeout   time.Duration
+}
+
+// Exporter 把计费记录批量写入 OpenObserve。入队不阻塞，队列满或发送失败时只计数。
+type Exporter struct {
+	cfg    SinkConfig
+	client *http.Client
+	ch     chan *BillingRecord
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	dropped atomic.Int64
+	sent    atomic.Int64
+	failed  atomic.Int64
+}
+
+// NewExporter 创建导出器，调用 Start 后开始发送。
+func NewExporter(cfg SinkConfig) *Exporter {
+	if cfg.BatchSize <= 0 {
+		cfg.BatchSize = defaultBatchSize
+	}
+	if cfg.Interval <= 0 {
+		cfg.Interval = defaultInterval
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = defaultTimeout
+	}
+	cfg.URL = strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
+	cfg.Org = strings.TrimSpace(cfg.Org)
+	cfg.Stream = strings.TrimSpace(cfg.Stream)
+	return &Exporter{cfg: cfg, client: &http.Client{Timeout: cfg.Timeout}, ch: make(chan *BillingRecord, maxQueue), done: make(chan struct{})}
+}
+
+// Start 启动发送协程。
+func (e *Exporter) Start(ctx context.Context) {
+	e.ctx, e.cancel = context.WithCancel(ctx)
+	go e.run()
+}
+
+// Stop 停止发送协程并尽量发出已入队的记录。
+func (e *Exporter) Stop() {
+	if e.cancel == nil {
+		return
+	}
+	e.cancel()
+	<-e.done
+	e.cancel = nil
+}
+
+// Enqueue 把一条记录放进队列。队列满时丢弃并返回 false，绝不阻塞调用方。
+func (e *Exporter) Enqueue(r *BillingRecord) bool {
+	select {
+	case e.ch <- r:
+		return true
+	default:
+		e.dropped.Add(1)
+		return false
+	}
+}
+
+// Stats 返回累计的发送、失败与丢弃条数，用于对账。
+func (e *Exporter) Stats() (sent, failed, dropped int64) {
+	return e.sent.Load(), e.failed.Load(), e.dropped.Load()
+}
+
+func (e *Exporter) run() {
+	defer close(e.done)
+	ticker := time.NewTicker(e.cfg.Interval)
+	defer ticker.Stop()
+	batch := make([]*BillingRecord, 0, e.cfg.BatchSize)
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		if err := e.send(batch); err != nil {
+			e.failed.Add(int64(len(batch)))
+		} else {
+			e.sent.Add(int64(len(batch)))
+		}
+		batch = batch[:0]
+	}
+	for {
+		select {
+		case <-e.ctx.Done():
+			// 退出前把已入队的记录尽量发完
+			for {
+				select {
+				case r := <-e.ch:
+					batch = append(batch, r)
+					if len(batch) >= e.cfg.BatchSize {
+						flush()
+					}
+					continue
+				default:
+				}
+				break
+			}
+			flush()
+			return
+		case r := <-e.ch:
+			batch = append(batch, r)
+			if len(batch) >= e.cfg.BatchSize {
+				flush()
+				ticker.Reset(e.cfg.Interval)
+			}
+		case <-ticker.C:
+			flush()
+		}
+	}
+}
+
+// send 把一批记录以 gzip 压缩的 JSON 数组写入 OpenObserve 的 _json 摄入接口。
+func (e *Exporter) send(batch []*BillingRecord) error {
+	body, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(body); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	url := e.cfg.URL + "/api/" + e.cfg.Org + "/" + e.cfg.Stream + "/_json"
+	req, err := http.NewRequestWithContext(e.ctx, http.MethodPost, url, &buf)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	req.SetBasicAuth(e.cfg.User, e.cfg.Password)
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &statusError{code: resp.StatusCode}
+	}
+	return nil
+}
+
+// statusError 表示 OpenObserve 返回了非 2xx 状态码。
+type statusError struct{ code int }
+
+func (e *statusError) Error() string { return "openobserve: status " + itoa(e.code) }
+
+// itoa 是 strconv.Itoa 的轻量替代，避免为一条错误信息引入依赖。
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [8]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
+}
