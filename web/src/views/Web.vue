@@ -520,6 +520,10 @@
               </el-form-item>
             </template>
             <el-form-item :label="t('web.accessLog')"><el-switch v-model="site.accessLog" /></el-form-item>
+            <el-form-item v-if="site.type !== 'close'" :label="t('web.billingLog')">
+              <el-switch v-model="site.billingLog" />
+              <div class="form-help">{{ t('web.billingLogHelp') }}</div>
+            </el-form-item>
             <el-form-item :label="t('common.enable')"><el-switch v-model="site.enable" /></el-form-item>
           </el-tab-pane>
           <!-- 断开连接的站点不经过认证、访问控制、流量与请求头处理，只保留基本设置 -->
@@ -783,6 +787,29 @@
           <el-button size="small" :icon="FileCode" data-test="settings-error-pages" @click="errorPagesVisible = true">{{ t('errorPages.manage') }}</el-button>
           <div class="form-help">{{ t('errorPages.managerHelp') }}</div>
         </el-form-item>
+        <!-- 访问计费日志写入本机 OpenObserve：站点在「基本」页签开启计费日志后才会写入 -->
+        <el-divider content-position="left">{{ t('web.billingDivider') }}</el-divider>
+        <el-form-item :label="t('web.billingEnable')">
+          <el-switch v-model="settings.billing.enable" />
+          <div class="form-help">{{ t('web.billingHelp') }}</div>
+        </el-form-item>
+        <template v-if="settings.billing.enable">
+          <el-form-item :label="t('web.billingUrl')">
+            <el-input v-model="settings.billing.url" class="mono" :placeholder="t('web.billingUrlPlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('web.billingOrg')">
+            <el-input v-model="settings.billing.org" placeholder="default" />
+          </el-form-item>
+          <el-form-item :label="t('web.billingStream')">
+            <el-input v-model="settings.billing.stream" placeholder="gately_web_billing" />
+          </el-form-item>
+          <el-form-item :label="t('web.billingUser')">
+            <el-input v-model="settings.billing.user" autocomplete="off" />
+          </el-form-item>
+          <el-form-item :label="t('web.billingPassword')">
+            <el-input v-model="settings.billing.password" type="password" show-password autocomplete="new-password" />
+          </el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="settingsVisible = false">{{ t('common.cancel') }}</el-button>
@@ -953,6 +980,8 @@ interface Site {
   responseHeaders: string[] | null
   cors: boolean
   accessLog: boolean
+  // billingLog 为 true 时把本站点的访问计费记录写入 OpenObserve
+  billingLog: boolean
   waf: string
   remark: string
   authOptional: boolean
@@ -1191,6 +1220,16 @@ const moduleOff = computed(() => moduleEnabled.value === false)
 // WAF 模块是否可用：定制构建可能没有编译 WAF，此时不读取实例，站点中也不显示 WAF 选项
 const wafAvailable = computed(() => navModuleEnabled('waf'))
 const enabling = ref(false)
+// BillingSettings 为访问计费日志写入 OpenObserve 的连接设置
+interface BillingSettings {
+  enable: boolean
+  url: string
+  org: string
+  stream: string
+  user: string
+  password: string
+}
+
 interface WebSettings {
   enable: boolean
   trustedProxies: string[] | null
@@ -1209,6 +1248,8 @@ interface WebSettings {
   selfServicePassword: boolean
   // authMarkerKey 为认证标记密钥（双层 Gately 两端相同），已保存时为脱敏占位符
   authMarkerKey?: string
+  // billing 为访问计费日志写入 OpenObserve 的连接设置，password 已保存时为脱敏占位符
+  billing: BillingSettings
 }
 const settings = ref<WebSettings>()
 // ssoDomainSet 表示全局设置中已配置单点登录域，站点的「后台登录免认证」依赖它；打开站点编辑时刷新（读取失败时不提示）
@@ -1378,6 +1419,7 @@ function emptySite(): Site {
     responseHeaders: [],
     cors: false,
     accessLog: false,
+    billingLog: false,
     waf: '',
     remark: '',
     authOptional: false,
@@ -2507,7 +2549,16 @@ async function fetchSettings() {
     Omit<WebSettings, 'oauthProviders' | 'authUsers' | 'oidc'> & { oauthProviders: OAuthProvider[] | null; authUsers: AuthUser[] | null; oidc?: Partial<OIDCSettings> | null }
   >('/api/webservice/settings')
   moduleEnabled.value = s.enable
-  return { ...s, oauthProviders: s.oauthProviders ?? [], authUsers: fromAPI(s.authUsers), ssoDomains: s.ssoDomains ?? [], oidc: oidcFromAPI(s.oidc), selfServicePassword: !!s.selfServicePassword }
+  return {
+    ...s,
+    oauthProviders: s.oauthProviders ?? [],
+    authUsers: fromAPI(s.authUsers),
+    ssoDomains: s.ssoDomains ?? [],
+    oidc: oidcFromAPI(s.oidc),
+    selfServicePassword: !!s.selfServicePassword,
+    // 较早版本的后端不返回 billing，补一份空设置，表单才能正常绑定
+    billing: s.billing ?? { enable: false, url: '', org: '', stream: '', user: '', password: '' },
+  }
 }
 
 // settingsBody 生成全局设置的请求体：共享用户、单点登录域、自助改密与 OIDC 由认证用户页维护，

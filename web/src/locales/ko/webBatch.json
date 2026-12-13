@@ -20,6 +20,7 @@
   "wafNone": "WAF 사용 안 함",
   "compress": "압축",
   "accessLog": "접근 로그",
+  "billingLog": "과금 로그",
   "forwardedHeaders": "전달 헤더",
   "denyClose": "거부 시 연결 끊기",
   "apply": "사이트 {count}개에 적용",

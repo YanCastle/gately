@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/wangwanjie/gately/internal/logbuf"
 	"github.com/wangwanjie/gately/internal/telemetry"
 )
 
@@ -103,5 +106,79 @@ func TestBillingEmitExcludesAdmin(t *testing.T) {
 	}
 	if n := h.stats.BillableRequests.Load(); n != 0 {
 		t.Errorf("计费请求数 = %d", n)
+	}
+}
+
+// 站点开启计费日志后，经压缩中间件发出的响应按压缩前字节计费，并且记录能写到 OpenObserve。
+func TestBillingSettingsNormalize(t *testing.T) {
+	var b BillingSettings
+	b.URL = " http://127.0.0.1:5080/ "
+	b.User = " root@example.com "
+	b.normalize()
+	if b.URL != "http://127.0.0.1:5080" || b.Org != defaultBillingOrg || b.Stream != defaultBillingStream || b.User != "root@example.com" {
+		t.Errorf("规范化结果不对: %+v", b)
+	}
+	for _, tc := range []struct {
+		name string
+		b    BillingSettings
+		ok   bool
+	}{
+		{"未开启时不校验", BillingSettings{}, true},
+		{"缺少地址", BillingSettings{Enable: true}, false},
+		{"协议不对", BillingSettings{Enable: true, URL: "ftp://oo", Org: "default", Stream: "s"}, false},
+		{"组织名带斜线", BillingSettings{Enable: true, URL: "http://oo", Org: "a/b", Stream: "s"}, false},
+		{"合法设置", BillingSettings{Enable: true, URL: "http://oo:5080", Org: "default", Stream: "gately_web_billing"}, true},
+	} {
+		err := tc.b.Validate()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: Validate() = %v，期望 ok=%v", tc.name, err, tc.ok)
+		}
+	}
+}
+
+func TestBillingThroughListener(t *testing.T) {
+	got := startBillingSink(t)
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	body := strings.Repeat("压缩前的正文-", 512)
+	l := Listener{Sites: []Site{{Enable: true, Key: "s1", Name: "内容", Domains: []string{"bill.test"}, Type: TypeText, Text: body, Compress: true, BillingLog: true}}}
+	addr, _ := startRunnerLogs(t, l, nil, nil, logs)
+
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/doc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "bill.test"
+	req.Header.Set("Accept-Encoding", "gzip")
+	// 自己解压，才能看到压缩后的线缆字节由服务端统计
+	resp, err := (&http.Client{Transport: &http.Transport{DisableCompression: true}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.Header.Get(billingIDHeader) == "" {
+		t.Error("响应应带上跟踪号请求头")
+	}
+	if resp.Header.Get("Content-Encoding") == "" {
+		t.Fatal("站点开启压缩时应压缩响应")
+	}
+
+	select {
+	case records := <-got:
+		rec := records[0]
+		if !rec.Billable || rec.BytesOutSource != telemetry.BytesSourceRaw {
+			t.Fatalf("本层压缩的响应应按压缩前字节计费: %+v", rec)
+		}
+		if rec.BytesOutRaw != int64(len(body)) || rec.BytesOutBillable != int64(len(body)) {
+			t.Errorf("压缩前字节 = %d，计费字节 = %d，期望 %d", rec.BytesOutRaw, rec.BytesOutBillable, len(body))
+		}
+		if rec.BytesOutWire <= 0 || rec.BytesOutWire >= rec.BytesOutRaw {
+			t.Errorf("线缆字节 = %d，应大于 0 且小于压缩前字节 %d", rec.BytesOutWire, rec.BytesOutRaw)
+		}
+		if rec.Status != http.StatusOK || rec.Domain != "bill.test" || rec.SiteKey != "s1" {
+			t.Errorf("记录字段不对: %+v", rec)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("等待计费记录超时")
 	}
 }

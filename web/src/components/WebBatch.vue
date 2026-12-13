@@ -109,11 +109,12 @@ type Choice = 'keep' | 'on' | 'off'
 const switches = computed(() => [
   { key: 'compress', label: t('webBatch.compress') },
   { key: 'accessLog', label: t('webBatch.accessLog') },
+  { key: 'billingLog', label: t('webBatch.billingLog') },
   { key: 'cors', label: 'CORS' },
   { key: 'forwardedHeaders', label: t('webBatch.forwardedHeaders') },
   { key: 'denyClose', label: t('webBatch.denyClose') },
 ])
-const choice = reactive<Record<string, Choice>>({ compress: 'keep', accessLog: 'keep', cors: 'keep', forwardedHeaders: 'keep', denyClose: 'keep' })
+const choice = reactive<Record<string, Choice>>({ compress: 'keep', accessLog: 'keep', billingLog: 'keep', cors: 'keep', forwardedHeaders: 'keep', denyClose: 'keep' })
 const waf = ref('__keep')
 // errorStyle 为 __keep 时不修改；custom:key 为页面库中的自定义页面
 const errorStyle = ref('__keep')

@@ -20,6 +20,7 @@
   "wafNone": "WAF を使用しない",
   "compress": "圧縮",
   "accessLog": "アクセスログ",
+  "billingLog": "課金ログ",
   "forwardedHeaders": "転送ヘッダー",
   "denyClose": "拒否時に接続を切断",
   "apply": "{count} 件のサイトに適用",

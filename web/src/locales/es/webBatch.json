@@ -20,6 +20,7 @@
   "wafNone": "Sin WAF",
   "compress": "Compresión",
   "accessLog": "Registro de acceso",
+  "billingLog": "Registro de facturación",
   "forwardedHeaders": "Cabeceras reenviadas",
   "denyClose": "Cerrar la conexión al denegar",
   "apply": "Aplicar a {count} sitios",

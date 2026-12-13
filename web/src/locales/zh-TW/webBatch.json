@@ -20,6 +20,7 @@
   "wafNone": "不使用 WAF",
   "compress": "壓縮",
   "accessLog": "存取記錄",
+  "billingLog": "計費日誌",
   "forwardedHeaders": "轉發標頭",
   "denyClose": "拒絕時中斷連線",
   "apply": "套用到 {count} 個站點",

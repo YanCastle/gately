@@ -20,6 +20,7 @@
   "wafNone": "Kein WAF",
   "compress": "Kompression",
   "accessLog": "Zugriffslog",
+  "billingLog": "Abrechnungsprotokoll",
   "forwardedHeaders": "Weitergeleitete Header",
   "denyClose": "Verbindung bei Ablehnung trennen",
   "apply": "Auf {count} Sites anwenden",

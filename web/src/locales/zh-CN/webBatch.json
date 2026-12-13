@@ -20,6 +20,7 @@
   "wafNone": "不使用 WAF",
   "compress": "压缩",
   "accessLog": "访问日志",
+  "billingLog": "计费日志",
   "forwardedHeaders": "转发头",
   "denyClose": "拒绝时断开连接",
   "apply": "应用到 {count} 个站点",
