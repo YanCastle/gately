@@ -64,6 +64,8 @@ func (m *Module) Init(env module.Env) error {
 	m.cfg.Settings.normalize()
 	// 模块启动前先登记一次，Web 服务的 IP 列表页也能看到引用
 	m.publishIPSetUsersLocked()
+	// 注册端口转发增量数据源，供监控数据导出使用
+	registerTelemetry(m)
 	return nil
 }
 
