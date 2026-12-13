@@ -315,6 +315,9 @@ type Settings struct {
 	AuthMarkerKey string `json:"authMarkerKey"`
 	// Billing 为 Web 访问计费日志写入 OpenObserve 的连接设置，站点开启计费日志后生效
 	Billing BillingSettings `json:"billing"`
+	// Telemetry 为计费日志以外的可观测数据导出（站点访问、端口转发、主机、运行时、安全事件），
+	// 连接参数沿用 Billing 里的 OpenObserve 地址与凭据
+	Telemetry TelemetrySettings `json:"telemetry"`
 }
 
 type fileConfig struct {

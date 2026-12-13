@@ -122,6 +122,8 @@ func (m *Module) Init(env module.Env) error {
 		st.SSODomains = mergeSSODomain(st.SSODomains, st.SSODomain)
 		st.SSODomain = ""
 	}
+	// 监控数据导出的采样间隔补默认值（只改内存，下次保存时写入文件）
+	m.cfg.Settings.Telemetry.normalize()
 	// 老配置中的共享用户没有 ID：加载时补生成并立即保存，保证 OIDC 的 sub 从此保持稳定
 	if ensureAuthUserIDs(m.cfg.Settings.AuthUsers) {
 		if err := m.saveLocked(); err != nil {
@@ -200,6 +202,8 @@ func (m *Module) Init(env module.Env) error {
 	m.initVisitors()
 	// 登记站点对敲门规则的引用：敲门页面据此显示引用方，并阻止删除仍被引用的规则
 	m.syncKnockLocked()
+	// 注册站点访问增量数据源，供监控数据导出使用
+	registerAccessTelemetry(m)
 	return nil
 }
 
@@ -271,6 +275,7 @@ func (m *Module) Start(ctx context.Context) error {
 	m.syncReplayLocked()
 	m.syncPanelMDNSLocked()
 	m.syncBillingLocked()
+	m.syncTelemetryLocked()
 	if !m.cfg.Settings.Enable {
 		m.logs.Add(logbuf.LevelInfo, "", "Web 服务模块已禁用")
 		return nil
@@ -292,6 +297,7 @@ func (m *Module) Stop() error {
 	}
 	// 监听已停止，不再产生计费记录，把队列里剩下的发完
 	stopBilling()
+	stopTelemetry()
 	_ = mdns.Set(panelMDNSOwner, nil)
 	// 同步撤销自动放行，进程退出前关闭端口
 	m.fw.ClearAll()
@@ -573,10 +579,12 @@ func (m *Module) Routes(r module.Router) {
 	r.HandleFunc("PUT /settings", m.handlePutSettings)
 	r.HandleFunc("POST /settings/billing/test", m.handleBillingTest)
 	r.HandleFunc("GET /settings/billing/status", m.handleBillingStatus)
+	r.HandleFunc("GET /settings/telemetry/status", m.handleTelemetryStatus)
 	module.DocOf(r, "GET /settings", module.Doc{Summary: "读取 Web 服务全局设置", Resp: &Settings{}})
 	module.DocOf(r, "PUT /settings", module.Doc{Summary: "保存 Web 服务全局设置", Req: &Settings{}, Resp: &Settings{}})
 	module.DocOf(r, "POST /settings/billing/test", module.Doc{Summary: "用给定设置写入一条测试记录，验证 OpenObserve 连接", Req: &BillingSettings{}})
 	module.DocOf(r, "GET /settings/billing/status", module.Doc{Summary: "查看计费日志的写入状态与最近错误"})
+	module.DocOf(r, "GET /settings/telemetry/status", module.Doc{Summary: "查看监控数据导出的采集状态与各类别写入情况"})
 	r.HandleFunc("GET /stats", m.handleStats)
 	r.HandleFunc("GET /metrics", m.handleMetrics)
 	module.DocOf(r, "GET /stats", module.Doc{Summary: "站点分钟级统计（?listener=&site=&minutes=）", Resp: &SiteStatsView{}})
@@ -645,6 +653,8 @@ type settingsPut struct {
 	AdminPassEntry *string `json:"adminPassEntry,omitempty"`
 	// Billing 省略时保留原值：较早版本的页面或脚本不带这个字段，保存时不能把计费设置清空
 	Billing *BillingSettings `json:"billing"`
+	// Telemetry 省略时同样保留原值
+	Telemetry *TelemetrySettings `json:"telemetry"`
 }
 
 func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -719,6 +729,17 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Billing = bill
+	// 监控数据导出：省略时保留原值，间隔补默认值并校验
+	tel := old.Telemetry
+	if put.Telemetry != nil {
+		tel = *put.Telemetry
+	}
+	tel.normalize()
+	if err := tel.Validate(); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "监控数据：%v", err)
+		return
+	}
+	s.Telemetry = tel
 	// 省略的认证用户相关字段沿用原值（原值已规范化），提供的字段照常校验
 	s.AuthUsers, s.SSODomains, s.SelfServicePassword, s.OIDC = old.AuthUsers, old.SSODomains, old.SelfServicePassword, old.OIDC
 	s.SSODomain = ""
@@ -775,6 +796,8 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	m.applyUsersLocked(s)
 	// 计费写入设置的变化立即生效：旧导出器停掉，按新设置重建
 	m.syncBillingLocked()
+	// 监控数据导出同样立即生效
+	m.syncTelemetryLocked()
 	m.auth.marker.set(s.AuthMarkerKey)
 	if s.AuthMarkerKey != old.AuthMarkerKey {
 		m.auth.backends.reset()
