@@ -1,7 +1,9 @@
 package webservice
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
@@ -13,6 +15,7 @@ import (
 	"github.com/wangwanjie/gately/internal/crud"
 	"github.com/wangwanjie/gately/internal/geoip"
 	"github.com/wangwanjie/gately/internal/httpcompress"
+	"github.com/wangwanjie/gately/internal/httpx"
 	"github.com/wangwanjie/gately/internal/telemetry"
 )
 
@@ -108,6 +111,9 @@ func (m *Module) syncBillingLocked() {
 	e := telemetry.NewExporter(telemetry.SinkConfig{
 		URL: b.URL, Org: b.Org, Stream: b.Stream, User: b.User, Password: b.Password,
 	})
+	// 写入失败必须留下痕迹：只计数不报错时，页面和日志都看不到问题
+	e.Logf = func(format string, args ...any) { m.logs.Logger("计费日志").Warnf(format, args...) }
+	e.LogOKf = func(format string, args ...any) { m.logs.Logger("计费日志").Infof(format, args...) }
 	e.Start(m.ctx)
 	billingSink.Store(e)
 }
@@ -290,4 +296,108 @@ func itoaHex(v int) string {
 		v >>= 4
 	}
 	return string(buf[i:])
+}
+
+// testBillingRecord 构造一条连接测试记录。写入成功后可以在 OpenObserve 里按 site=gately-test 找到它，
+// 也用来确认「地址、组织、流、凭据」整条链路是通的。
+func testBillingRecord() *telemetry.BillingRecord {
+	return &telemetry.BillingRecord{
+		TimestampMicro: time.Now().UnixMicro(),
+		RequestID:      "test-" + telemetry.NewRequestID(),
+		Site:           "gately-test",
+		SiteKey:        "gately-test",
+		Domain:         "gately-test",
+		Method:         "GET",
+		Path:           "/__gately_billing_test__",
+		Status:         http.StatusOK,
+		Proto:          "HTTP/1.1",
+		BytesOutSource: telemetry.BytesSourceWire,
+	}
+}
+
+// describeProbeError 把写入失败翻译成能照着排查的说明，设置页直接显示这段文字。
+func describeProbeError(err error) string {
+	var se *telemetry.StatusError
+	if errors.As(err, &se) {
+		switch code := se.Code(); {
+		case code == http.StatusUnauthorized || code == http.StatusForbidden:
+			return fmt.Sprintf("认证失败（HTTP %d）：账号、密码或摄入令牌不正确", code)
+		case code == http.StatusNotFound:
+			return "组织或流不存在（HTTP 404）：检查地址里的组织名，必要时先在 OpenObserve 里创建该组织"
+		default:
+			// 其余状态码（含 5xx）带上响应体：OpenObserve 通常会在里面说明拒绝原因
+			return fmt.Sprintf("OpenObserve 返回错误（HTTP %d）：%s", code, se.Body())
+		}
+	}
+	return fmt.Sprintf("连接 OpenObserve 失败：%v", err)
+}
+
+// handleBillingTest 用请求里的（可以是尚未保存的）设置写入一条测试记录。
+// 密码省略或仍是脱敏值时沿用已保存的密码，这样只改组织或流也能测试。
+func (m *Module) handleBillingTest(w http.ResponseWriter, r *http.Request) {
+	var b BillingSettings
+	if err := httpx.ReadJSON(r, &b); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "%v", err)
+		return
+	}
+	m.mu.Lock()
+	saved := m.cfg.Settings.Billing
+	m.mu.Unlock()
+	crud.KeepSecret(saved.Password, &b.Password)
+	b.normalize()
+	if err := b.Validate(); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "计费日志：%v", err)
+		return
+	}
+	rec := testBillingRecord()
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	err := telemetry.Probe(ctx, telemetry.SinkConfig{
+		URL: b.URL, Org: b.Org, Stream: b.Stream, User: b.User, Password: b.Password,
+		Timeout: 8 * time.Second,
+	}, []*telemetry.BillingRecord{rec})
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, "%s", describeProbeError(err))
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "url": b.URL, "org": b.Org, "stream": b.Stream, "requestId": rec.RequestID,
+	})
+}
+
+// billingStatus 是计费日志的运行状态，供设置页显示：是否在写、有多少站点开着、报什么错。
+type billingStatus struct {
+	Enabled bool `json:"enabled"`
+	// Sites 为开启计费日志的站点数。为 0 时即使连接正常也不会有数据写入。
+	Sites   int    `json:"sites"`
+	URL     string `json:"url,omitempty"`
+	Org     string `json:"org,omitempty"`
+	Stream  string `json:"stream,omitempty"`
+	Sent    int64  `json:"sent"`
+	Failed  int64  `json:"failed"`
+	Dropped int64  `json:"dropped"`
+	// LastError 为最近一次写入失败的说明，成功后清空
+	LastError   string `json:"lastError,omitempty"`
+	LastErrorAt string `json:"lastErrorAt,omitempty"`
+}
+
+// handleBillingStatus 返回当前导出器状态与开启计费日志的站点数。
+func (m *Module) handleBillingStatus(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	out := billingStatus{Enabled: m.cfg.Settings.Billing.Enable}
+	for i := range m.cfg.Listeners {
+		for j := range m.cfg.Listeners[i].Sites {
+			if m.cfg.Listeners[i].Sites[j].BillingLog {
+				out.Sites++
+			}
+		}
+	}
+	m.mu.Unlock()
+	if e := currentBilling(); e != nil {
+		st := e.Status()
+		out.URL, out.Org, out.Stream = st.URL, st.Org, st.Stream
+		out.Sent, out.Failed, out.Dropped = st.Sent, st.Failed, st.Dropped
+		out.LastError, out.LastErrorAt = st.LastError, st.LastErrorAt
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
