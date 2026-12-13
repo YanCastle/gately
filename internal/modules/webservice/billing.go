@@ -124,6 +124,10 @@ type billingCapture struct {
 	requestID  string
 	bodyBytes  atomic.Int64
 	compressed *httpcompress.Counter
+	// ua、hintMobile 与 hintPlatform 在请求开始时取好：站点的请求头改写可能删掉这些头
+	ua           string
+	hintMobile   string
+	hintPlatform string
 }
 
 // attach 把采集挂到请求上：请求体包一层计数读取器，响应字节经压缩中间件的计数器统计。
@@ -134,6 +138,9 @@ func (b *billingCapture) attach(r *http.Request) *http.Request {
 		id = telemetry.NewRequestID()
 	}
 	b.requestID = id
+	b.ua = r.UserAgent()
+	b.hintMobile = r.Header.Get("Sec-CH-UA-Mobile")
+	b.hintPlatform = r.Header.Get("Sec-CH-UA-Platform")
 	b.compressed = new(httpcompress.Counter)
 	r = r.WithContext(httpcompress.WithCounter(r.Context(), b.compressed))
 	if r.Body != nil && r.Body != http.NoBody {
@@ -172,7 +179,7 @@ func (b *billingCapture) emit(h *siteHandler, r *http.Request, rec *statusRecord
 			version = 6
 		}
 	}
-	ua := telemetry.ParseUA(r.UserAgent(), r.Header.Get("Sec-CH-UA-Mobile"), r.Header.Get("Sec-CH-UA-Platform"))
+	ua := telemetry.ParseUA(b.ua, b.hintMobile, b.hintPlatform)
 	rec2 := &telemetry.BillingRecord{
 		TimestampMicro: start.UnixMicro(),
 		RequestID:      b.requestID,
@@ -193,7 +200,7 @@ func (b *billingCapture) emit(h *siteHandler, r *http.Request, rec *statusRecord
 		DeviceType:     ua.DeviceType,
 		Platform:       ua.Platform,
 		NetworkType:    ua.NetworkType,
-		UserAgent:      clip(r.UserAgent(), maxLogHeader),
+		UserAgent:      clip(b.ua, maxLogHeader),
 		BytesOutWire:   rec.bytes,
 		DurationMS:     time.Since(start).Milliseconds(),
 		Deny:           rec.deny,

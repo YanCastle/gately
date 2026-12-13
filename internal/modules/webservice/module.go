@@ -639,6 +639,8 @@ type settingsPut struct {
 	OIDC                *OIDCSettings `json:"oidc"`
 	// AdminPassEntry 是已移除的跨父域后台入口地址：升级前打开的页面或脚本仍可能带上它，接受后忽略，避免因未知字段拒绝保存
 	AdminPassEntry *string `json:"adminPassEntry,omitempty"`
+	// Billing 省略时保留原值：较早版本的页面或脚本不带这个字段，保存时不能把计费设置清空
+	Billing *BillingSettings `json:"billing"`
 }
 
 func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -701,8 +703,11 @@ func (m *Module) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.TrustedProxies = cleanList(s.TrustedProxies)
-	// 计费写入设置：密码被脱敏或留空时沿用原值
-	bill := s.Billing
+	// 计费写入设置：省略时保留原值，密码被脱敏或留空时沿用原值
+	bill := old.Billing
+	if put.Billing != nil {
+		bill = *put.Billing
+	}
 	crud.KeepSecret(old.Billing.Password, &bill.Password)
 	bill.normalize()
 	if err := bill.Validate(); err != nil {
