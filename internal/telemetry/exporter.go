@@ -46,6 +46,9 @@ type Exporter struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
+	// started 与 stopped 保证 Start/Stop 幂等：Stop 之后 Enqueue 直接丢弃，不再入队
+	started atomic.Bool
+	stopped atomic.Bool
 	dropped atomic.Int64
 	sent    atomic.Int64
 	failed  atomic.Int64
@@ -70,12 +73,18 @@ func NewExporter(cfg SinkConfig) *Exporter {
 
 // Start 启动发送协程。
 func (e *Exporter) Start(ctx context.Context) {
+	if !e.started.CompareAndSwap(false, true) {
+		return
+	}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	go e.run()
 }
 
 // Stop 停止发送协程并尽量发出已入队的记录。
 func (e *Exporter) Stop() {
+	if !e.stopped.CompareAndSwap(false, true) {
+		return
+	}
 	if e.cancel == nil {
 		return
 	}
@@ -86,6 +95,11 @@ func (e *Exporter) Stop() {
 
 // Enqueue 把一条记录放进队列。队列满时丢弃并返回 false，绝不阻塞调用方。
 func (e *Exporter) Enqueue(r *BillingRecord) bool {
+	// 已停止的导出器不会再发记录，直接丢弃并计数，避免记录滞留在队列里
+	if e.stopped.Load() {
+		e.dropped.Add(1)
+		return false
+	}
 	select {
 	case e.ch <- r:
 		return true
@@ -105,11 +119,11 @@ func (e *Exporter) run() {
 	ticker := time.NewTicker(e.cfg.Interval)
 	defer ticker.Stop()
 	batch := make([]*BillingRecord, 0, e.cfg.BatchSize)
-	flush := func() {
+	flush := func(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		if err := e.send(batch); err != nil {
+		if err := e.send(ctx, batch); err != nil {
 			e.failed.Add(int64(len(batch)))
 		} else {
 			e.sent.Add(int64(len(batch)))
@@ -119,35 +133,37 @@ func (e *Exporter) run() {
 	for {
 		select {
 		case <-e.ctx.Done():
-			// 退出前把已入队的记录尽量发完
+			// 退出前把已入队的记录尽量发完：e.ctx 已取消，这里用独立的超时上下文发最后几批
+			drainCtx, cancelDrain := context.WithTimeout(context.Background(), e.cfg.Timeout)
+			defer cancelDrain()
 			for {
 				select {
 				case r := <-e.ch:
 					batch = append(batch, r)
 					if len(batch) >= e.cfg.BatchSize {
-						flush()
+						flush(drainCtx)
 					}
 					continue
 				default:
 				}
 				break
 			}
-			flush()
+			flush(drainCtx)
 			return
 		case r := <-e.ch:
 			batch = append(batch, r)
 			if len(batch) >= e.cfg.BatchSize {
-				flush()
+				flush(e.ctx)
 				ticker.Reset(e.cfg.Interval)
 			}
 		case <-ticker.C:
-			flush()
+			flush(e.ctx)
 		}
 	}
 }
 
 // send 把一批记录以 gzip 压缩的 JSON 数组写入 OpenObserve 的 _json 摄入接口。
-func (e *Exporter) send(batch []*BillingRecord) error {
+func (e *Exporter) send(ctx context.Context, batch []*BillingRecord) error {
 	body, err := json.Marshal(batch)
 	if err != nil {
 		return err
@@ -161,7 +177,7 @@ func (e *Exporter) send(batch []*BillingRecord) error {
 		return err
 	}
 	url := e.cfg.URL + "/api/" + e.cfg.Org + "/" + e.cfg.Stream + "/_json"
-	req, err := http.NewRequestWithContext(e.ctx, http.MethodPost, url, &buf)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &buf)
 	if err != nil {
 		return err
 	}

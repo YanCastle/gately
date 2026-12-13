@@ -74,7 +74,7 @@ func (b BillingSettings) Validate() error {
 
 // billingNameValid 判断组织名或流名是否只含字母、数字、点、下划线与短横线（会拼进写入路径）。
 func billingNameValid(s string) bool {
-	if s == "" || len(s) > 128 {
+	if s == "" || len(s) > 128 || s == "." || s == ".." {
 		return false
 	}
 	for _, c := range s {
@@ -210,7 +210,13 @@ func (b *billingCapture) emit(h *siteHandler, r *http.Request, rec *statusRecord
 		rec2.TTFBMS = rec.firstByte.Sub(start).Milliseconds()
 	}
 	rec2.SetBytesIn(b.bodyBytes.Load(), r.ContentLength)
-	rec2.SetBytesOut(rec.bytes, b.compressed.Bytes(), b.compressed.Compressed(), rec.Header().Get("Content-Encoding"))
+	// HEAD 与 204/304/101 没有响应体：net/http 会丢弃处理器写出的内容，线缆字节按 0 算，
+	// 这类请求计一次请求、不计字节
+	if bodyAllowedForBilling(r.Method, rec.status) {
+		rec2.SetBytesOut(rec.bytes, b.compressed.Bytes(), b.compressed.Compressed(), rec.Header().Get("Content-Encoding"))
+	} else {
+		rec2.SetBytesOut(0, 0, false, "")
+	}
 	switch {
 	case admin != "":
 		rec2.Billable, rec2.ExcludeReason = false, telemetry.ExcludeAdmin
@@ -232,6 +238,14 @@ func (b *billingCapture) emit(h *siteHandler, r *http.Request, rec *statusRecord
 		h.stats.BillableRequests.Add(1)
 		h.stats.BillableBytes.Add(rec2.BytesOutBillable)
 	}
+}
+
+// bodyAllowedForBilling 判断这次响应是否真的有响应体：HEAD 请求与 204、304、101 都没有。
+func bodyAllowedForBilling(method string, status int) bool {
+	if method == http.MethodHead {
+		return false
+	}
+	return status >= 200 && status != http.StatusNoContent && status != http.StatusNotModified && status != http.StatusSwitchingProtocols
 }
 
 // transportOf 返回请求的传输层：HTTP/3 走 QUIC，其余为 TCP。

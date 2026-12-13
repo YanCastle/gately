@@ -182,3 +182,31 @@ func TestBillingThroughListener(t *testing.T) {
 		t.Fatal("等待计费记录超时")
 	}
 }
+
+// HEAD 请求计一次请求、不计字节。
+func TestBillingHeadRequest(t *testing.T) {
+	got := startBillingSink(t)
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	body := strings.Repeat("正文-", 512)
+	l := Listener{Sites: []Site{{Enable: true, Key: "s1", Name: "内容", Domains: []string{"bill.test"}, Type: TypeText, Text: body, Compress: true, BillingLog: true}}}
+	addr, _ := startRunnerLogs(t, l, nil, nil, logs)
+	req, err := http.NewRequest(http.MethodHead, "http://"+addr+"/doc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "bill.test"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	select {
+	case records := <-got:
+		rec := records[0]
+		if !rec.Billable || rec.BytesOutBillable != 0 || rec.BytesOutWire != 0 {
+			t.Errorf("HEAD 应计请求不计字节: %+v", rec)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("等待计费记录超时")
+	}
+}

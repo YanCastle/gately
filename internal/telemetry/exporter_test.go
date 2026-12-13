@@ -63,3 +63,18 @@ func TestExporterBatches(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// 停止后入队的记录直接丢弃并计数，不再滞留在队列里。
+func TestExporterEnqueueAfterStop(t *testing.T) {
+	e := NewExporter(SinkConfig{URL: "http://127.0.0.1:1", Org: "default", Stream: "s"})
+	e.Start(context.Background())
+	e.Stop()
+	if e.Enqueue(&BillingRecord{RequestID: "late"}) {
+		t.Error("停止后不应再接受记录")
+	}
+	if _, _, dropped := e.Stats(); dropped != 1 {
+		t.Errorf("丢弃计数 = %d，期望 1", dropped)
+	}
+	// 重复 Stop 不应阻塞或 panic
+	e.Stop()
+}

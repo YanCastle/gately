@@ -2557,7 +2557,7 @@ async function fetchSettings() {
     oidc: oidcFromAPI(s.oidc),
     selfServicePassword: !!s.selfServicePassword,
     // 较早版本的后端不返回 billing，补一份空设置，表单才能正常绑定
-    billing: s.billing ?? { enable: false, url: '', org: '', stream: '', user: '', password: '' },
+    billing: { enable: false, url: '', org: '', stream: '', user: '', password: '', ...(s.billing ?? {}) },
   }
 }
 

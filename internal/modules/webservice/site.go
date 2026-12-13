@@ -1106,7 +1106,7 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 日志页可以隐藏它们，访客审计据此标记管理员。在处理前取得：之后请求头可能被改写；
 	// 只在记录访问日志、访客审计或站点挂了 WAF（管理员请求跳过 WAF，见下方 pipeline 的选择）时校验
 	admin := ""
-	if h.site.AccessLog || h.auth.recordsVisits() || h.site.WAF != "" {
+	if h.site.AccessLog || h.auth.recordsVisits() || h.site.WAF != "" || h.site.BillingLog {
 		admin = httpx.SessionUser(r)
 	}
 	// 计费日志：只在站点开启时挂载采集，未开启时只有这一次布尔判断。
