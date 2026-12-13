@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "Liste les connexions TCP et sessions UDP actuelles de toutes les règles. Chaque élément contient les champs suivants : `id` pour la déconnexion, `ruleKey`/`ruleName` pour l'identifiant et le nom de la règle, `protocol` pour le protocole d'écoute (tcp, tcp4, udp, etc.), `listen` pour l'adresse d'écoute, `client` pour l'adresse du visiteur, `target` pour l'adresse réelle de destination et `since` pour l'heure d'établissement (RFC 3339). Ne reflète que le processus courant : les connexions disparaissent à la fin de la connexion, au redémarrage de la règle ou du programme.\n\nPermission requise : `portforward:read`.",
+        "responses": {
+          "200": {
+            "description": "Succès"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Paramètres de requête incorrects"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Jeton invalide, expiré ou non connecté"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Il manque au jeton la permission requise"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Voir les connexions actives de la redirection de ports",
+        "tags": [
+          "Redirection de ports"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "Déconnecte la connexion TCP ou la session UDP portant le `id` renvoyé par la liste, sans affecter la règle ni les autres connexions. Renvoie 404 si la connexion est déjà terminée ou si l'identifiant n'existe pas.\n\nPermission requise : `portforward:write`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Succès"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Paramètres de requête incorrects"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Jeton invalide, expiré ou non connecté"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Il manque au jeton la permission requise"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Déconnecter une connexion active",
+        "tags": [
+          "Redirection de ports"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "Supprime aussi les fichiers journaux sur disque, les fichiers tournés, les archives et la liste des sources.\n\nPermission requise : `portforward:write`.",

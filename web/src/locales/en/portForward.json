@@ -64,5 +64,21 @@
   "filterPlaceholder": "Search name, group, port or target",
   "groupCount": "{count} rules",
   "ipAccessNote": "UDP is checked per packet, so packets of existing sessions follow a changed list at once. Editing the list does not interrupt listening.",
-  "autoFirewallHelp": "Allows only the ports this rule is listening on in the local firewall (nftables / iptables / ip6tables), with consecutive ports merged into one rule and only for the listen address if one is set; removed when the rule is disabled or deleted. For Gately running on a router such as OpenWrt or on a Linux host with a firewall"
+  "autoFirewallHelp": "Allows only the ports this rule is listening on in the local firewall (nftables / iptables / ip6tables), with consecutive ports merged into one rule and only for the listen address if one is set; removed when the rule is disabled or deleted. For Gately running on a router such as OpenWrt or on a Linux host with a firewall",
+  "activeConnections": "Active connections",
+  "activeConnectionsCount": "Active connections ({count})",
+  "connectionsTitle": "Active connections",
+  "connectionsAutoRefresh": "Refreshes every 3 seconds while open; changes take effect immediately",
+  "connRule": "Rule",
+  "connProtocol": "Protocol",
+  "connListen": "Listen",
+  "connClient": "Client",
+  "connTarget": "Target",
+  "connSince": "Duration",
+  "closeConn": "Close",
+  "closeConnConfirm": "Close this connection?",
+  "closeConnDone": "Closed",
+  "noConnections": "No active connections",
+  "logConnections": "Log connections",
+  "logConnectionsHelp": "Logs each connection's establishment and closure (including successful connections and byte counts) to this page's log for troubleshooting; produces many log entries when there are many connections"
 }

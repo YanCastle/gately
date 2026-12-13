@@ -71,6 +71,9 @@ type Settings struct {
 	// FirstDataTimeout 是 TCP 连接建立后等待任一方发送数据的最长时间（秒），超时仍没有任何数据的空连接被断开，
 	// 0 表示默认 60 秒。正常协议总有一方在连接后立即发言，只建立连接不发数据的连接只会占用名额
 	FirstDataTimeout int `json:"firstDataTimeout"`
+	// LogConnections 为 true 时把每条连接的建立与断开写入模块日志（info 级别），包括成功连接与断开时的字节数，
+	// 用于排查转发问题；关闭时成功连接只写 debug 日志（全局日志级别为 debug 才可见）
+	LogConnections bool `json:"logConnections"`
 }
 
 // 连接参数的默认值与上限

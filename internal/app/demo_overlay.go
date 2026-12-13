@@ -53,6 +53,7 @@ func init() {
 	demoFull["/api/notify/history"] = demoNotifyHistory
 	demoFull["/api/webservice/stats"] = demoSiteStats
 	demoFull["/api/webservice/connections"] = demoConns
+	demoFull["/api/portforward/connections"] = demoPortforwardConns
 	demoFull["/api/perf/overview"] = demoPerfOverview
 	demoFull["/api/perf/sites"] = demoPerfSites
 	demoFull["/api/perf/processes"] = demoPerfProcesses
@@ -656,6 +657,17 @@ func demoConns(a *App, r *http.Request) any {
 			"start": end.Add(-time.Duration(dur) * time.Millisecond), "end": end, "durationMs": dur, "down": int64(8000 + demoHash(fmt.Sprint(i, sk))%200000), "up": int64(500), "result": "done"})
 	}
 	return demoMap{"active": active, "recent": recent, "activeTotal": len(active)}
+}
+
+// demoPortforwardConns 返回两条固定的端口转发演示连接，让演示站的活动连接列表有内容。
+func demoPortforwardConns(a *App, _ *http.Request) any {
+	now := time.Now()
+	return []any{
+		demoMap{"id": uint64(1), "ruleKey": "pf-ssh", "ruleName": a.demoName("portforward", "rules", "pf-ssh"),
+			"protocol": "tcp4", "listen": "0.0.0.0:2222", "client": "198.51.100.23:41234", "target": "192.0.2.10:22", "since": now.Add(-3 * time.Minute)},
+		demoMap{"id": uint64(2), "ruleKey": "pf-dns", "ruleName": a.demoName("portforward", "rules", "pf-dns"),
+			"protocol": "udp", "listen": "0.0.0.0:5353", "client": "203.0.113.45:54321", "target": "192.0.2.53:53", "since": now.Add(-7 * time.Minute)},
+	}
 }
 
 // demoUpRatio 为演示数据中上行速率占下行速率的比例（请求体通常远小于响应体）

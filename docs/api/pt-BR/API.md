@@ -88,6 +88,8 @@ Curingas: `*:read` significa somente leitura em todos os módulos; `*:write` ou 
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Definir o grupo de vários itens: Regra de encaminhamento de portas |
 | GET | `/api/portforward/settings` | `portforward:read` | Ler configurações globais do encaminhamento de portas |
 | PUT | `/api/portforward/settings` | `portforward:write` | Salvar configurações globais do encaminhamento de portas |
+| GET | `/api/portforward/connections` | `portforward:read` | Ver conexões ativas do encaminhamento de portas |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Desconectar uma conexão ativa |
 
 ## Roteamento por protocolo
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -35,11 +36,13 @@ type Module struct {
 	errors map[string]string
 	// fw 管理各规则的自动放行防火墙，key 为规则 key
 	fw *fwopen.Group
+	// conns 登记全模块的活动连接，供列表与断开使用
+	conns *connTracker
 }
 
 // New 创建模块实例。
 func New() *Module {
-	return &Module{runners: map[string]*runner{}, errors: map[string]string{}, fw: fwopen.NewGroup("pf")}
+	return &Module{runners: map[string]*runner{}, errors: map[string]string{}, fw: fwopen.NewGroup("pf"), conns: newConnTracker()}
 }
 
 // ID 实现 module.Module。
@@ -102,7 +105,7 @@ func (m *Module) startRuleLocked(rule Rule) {
 		m.errors[rule.Key] = "SNI 与协议分流规则已移到「协议分流」模块"
 		return
 	}
-	r := newRunner(rule, m.cfg.Settings, m.logs.Logger(ruleLabel(rule)))
+	r := newRunner(rule, m.cfg.Settings, m.logs.Logger(ruleLabel(rule)), m.conns)
 	if err := r.start(m.ctx); err != nil {
 		m.errors[rule.Key] = err.Error()
 		m.fw.Want(rule.Key, nil, nil)
@@ -263,6 +266,29 @@ func (m *Module) Routes(r module.Router) {
 	rules.Register(r, "/rules")
 	r.HandleFunc("GET /settings", m.handleGetSettings)
 	r.HandleFunc("PUT /settings", m.handlePutSettings)
+	r.HandleFunc("GET /connections", m.handleListConnections)
+	r.HandleFunc("DELETE /connections/{id}", m.handleCloseConnection)
+}
+
+// handleListConnections 列出当前进程的全部活动 TCP 连接与 UDP 会话。
+func (m *Module) handleListConnections(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	httpx.OK(w, m.conns.list())
+}
+
+// handleCloseConnection 按 id 断开一条活动连接，只关闭连接本身，不修改配置、不重启规则。
+func (m *Module) handleCloseConnection(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "无效的连接编号")
+		return
+	}
+	if !m.conns.closeConn(id) {
+		httpx.Error(w, http.StatusNotFound, "连接已不存在")
+		return
+	}
+	httpx.OK(w, map[string]bool{"closed": true})
 }
 
 func (m *Module) handleGetSettings(w http.ResponseWriter, r *http.Request) {

@@ -64,5 +64,21 @@
   "filterPlaceholder": "Buscar nome, grupo, porta ou destino",
   "groupCount": "{count} regra(s)",
   "ipAccessNote": "O UDP é verificado por pacote, então os pacotes de sessões existentes seguem a lista alterada na hora. Editar a lista não interrompe a escuta.",
-  "autoFirewallHelp": "Libera no firewall local (nftables / iptables / ip6tables) apenas as portas em que esta regra está escutando, juntando portas consecutivas em uma regra e limitando ao endereço de escuta se houver um; é removida quando a regra é desativada ou excluída. Para o Gately em um roteador como o OpenWrt ou em um host Linux com firewall"
+  "autoFirewallHelp": "Libera no firewall local (nftables / iptables / ip6tables) apenas as portas em que esta regra está escutando, juntando portas consecutivas em uma regra e limitando ao endereço de escuta se houver um; é removida quando a regra é desativada ou excluída. Para o Gately em um roteador como o OpenWrt ou em um host Linux com firewall",
+  "activeConnections": "Conexões ativas",
+  "activeConnectionsCount": "Conexões ativas ({count})",
+  "connectionsTitle": "Conexões ativas",
+  "connectionsAutoRefresh": "Atualiza a cada 3 segundos enquanto estiver aberto; as alterações têm efeito imediato",
+  "connRule": "Regra",
+  "connProtocol": "Protocolo",
+  "connListen": "Escuta",
+  "connClient": "Cliente",
+  "connTarget": "Destino",
+  "connSince": "Duração",
+  "closeConn": "Encerrar",
+  "closeConnConfirm": "Encerrar esta conexão?",
+  "closeConnDone": "Encerrada",
+  "noConnections": "Nenhuma conexão ativa",
+  "logConnections": "Registrar conexões",
+  "logConnectionsHelp": "Registra no log desta página o estabelecimento e o encerramento de cada conexão (incluindo conexões bem-sucedidas e contagens de bytes) para ajudar a diagnosticar problemas de redirecionamento; gera muitos registros quando há muitas conexões"
 }

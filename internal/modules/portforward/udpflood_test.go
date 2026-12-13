@@ -25,7 +25,7 @@ func TestUDPSessionLimitWarnThrottled(t *testing.T) {
 	s.DialTimeout = 1
 	s.MaxUDPSessions = 2
 	buf := logbuf.New(1000, log.New(io.Discard, "", 0))
-	r := newRunner(rule, s, buf.Logger("test"))
+	r := newRunner(rule, s, buf.Logger("test"), newConnTracker())
 	if err := r.start(context.Background()); err != nil {
 		t.Fatal(err)
 	}

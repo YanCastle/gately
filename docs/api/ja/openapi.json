@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "各ルールの現在の TCP 接続と UDP セッションを一覧表示します。各項目のフィールド：`id` は切断用、`ruleKey`/`ruleName` はルールの識別子と名前、`protocol` はリッスンプロトコル（tcp、tcp4、udp など）、`listen` はリッスンアドレス、`client` は訪問元アドレス、`target` は実際の接続先アドレス、`since` は接続確立時刻（RFC 3339）です。現在のプロセスのみを反映し、接続終了、ルール再起動、またはプログラム再起動後は表示されなくなります。\n\n必要な権限: `portforward:read`。",
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "リクエストパラメーターが不正です"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "トークンが無効、期限切れ、または未ログインです"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "トークンに必要な権限がありません"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "ポートフォワードのアクティブな接続を表示",
+        "tags": [
+          "ポートフォワード"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "一覧で返された `id` で該当する TCP 接続または UDP セッションを切断します。ルールや他の接続には影響しません。接続が既に終了しているか ID が存在しない場合は 404 を返します。\n\n必要な権限: `portforward:write`。",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "リクエストパラメーターが不正です"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "トークンが無効、期限切れ、または未ログインです"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "トークンに必要な権限がありません"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "アクティブな接続を切断",
+        "tags": [
+          "ポートフォワード"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "ディスク上のログファイル、ローテーション済みファイル、アーカイブ、ソース記録も削除します。\n\n必要な権限: `portforward:write`。",

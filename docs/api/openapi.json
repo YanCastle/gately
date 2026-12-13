@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "列出各规则当前的 TCP 连接与 UDP 会话。每项字段：`id` 用于断开，`ruleKey`/`ruleName` 为规则标识与名称，`protocol` 为监听协议（如 tcp、tcp4、udp），`listen` 为监听地址，`client` 为访客地址，`target` 为实际连接的目标地址，`since` 为连接建立时间（RFC 3339）。只反映当前进程：连接结束、规则重启或程序重启后即不再出现。\n\n所需权限：`portforward:read`。",
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求参数错误"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "令牌无效、已过期或未登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "令牌缺少所需权限"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "查看端口转发的活动连接",
+        "tags": [
+          "端口转发"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "按列表返回的 `id` 断开该 TCP 连接或 UDP 会话，不影响规则本身与其他连接。连接已结束或编号不存在时返回 404。\n\n所需权限：`portforward:write`。",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求参数错误"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "令牌无效、已过期或未登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "令牌缺少所需权限"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "断开一条活动连接",
+        "tags": [
+          "端口转发"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "同时删除落盘的日志文件、历史文件、归档与来源记录。\n\n所需权限：`portforward:write`。",

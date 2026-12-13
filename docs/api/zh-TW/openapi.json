@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "列出各規則目前的 TCP 連線與 UDP 工作階段。每項欄位：`id` 用於中斷連線，`ruleKey`/`ruleName` 為規則識別碼與名稱，`protocol` 為監聽通訊協定（如 tcp、tcp4、udp），`listen` 為監聽位址，`client` 為訪客位址，`target` 為實際連線的目標位址，`since` 為連線建立時間（RFC 3339）。只反映目前處理程序：連線結束、規則重新啟動或程式重新啟動後即不再出現。\n\n所需權限：`portforward:read`。",
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "請求參數錯誤"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "權杖無效、已過期或未登入"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "權杖缺少所需權限"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "檢視連接埠轉發的活動連線",
+        "tags": [
+          "連接埠轉發"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "依列表回傳的 `id` 中斷該 TCP 連線或 UDP 工作階段，不影響規則本身與其他連線。連線已結束或編號不存在時回傳 404。\n\n所需權限：`portforward:write`。",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "請求參數錯誤"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "權杖無效、已過期或未登入"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "權杖缺少所需權限"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "中斷一條活動連線",
+        "tags": [
+          "連接埠轉發"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "同時刪除落盤的日誌檔案、歷史檔案、歸檔與來源記錄。\n\n所需權限：`portforward:write`。",

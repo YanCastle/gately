@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "Lists the current TCP connections and UDP sessions of all rules. Each item has these fields: `id` for disconnecting, `ruleKey`/`ruleName` for the rule ID and name, `protocol` for the listening protocol (such as tcp, tcp4, udp), `listen` for the listen address, `client` for the visitor address, `target` for the actual target address, and `since` for the establishment time (RFC 3339). Only connections in the current process are shown: they disappear when the connection ends, the rule restarts, or the program restarts.\n\nRequired permission: `portforward:read`.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid request parameters"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token is invalid, expired or not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token lacks the required permission"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "View active port forwarding connections",
+        "tags": [
+          "Port forwarding"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "Disconnects the TCP connection or UDP session with the given `id` from the list, without affecting the rule or other connections. Returns 404 when the connection has already ended or the ID does not exist.\n\nRequired permission: `portforward:write`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid request parameters"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token is invalid, expired or not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token lacks the required permission"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Disconnect an active connection",
+        "tags": [
+          "Port forwarding"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "Also deletes the log files on disk, rotated files, archives and the source list.\n\nRequired permission: `portforward:write`.",

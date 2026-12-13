@@ -88,6 +88,8 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Задать группу сразу для нескольких: Правило проброса портов |
 | GET | `/api/portforward/settings` | `portforward:read` | Чтение глобальных настроек проброса портов |
 | PUT | `/api/portforward/settings` | `portforward:write` | Сохранить глобальные настройки проброса портов |
+| GET | `/api/portforward/connections` | `portforward:read` | Просмотр активных соединений проброса портов |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Отключить активное соединение |
 
 ## Маршрутизация по протоколу
 

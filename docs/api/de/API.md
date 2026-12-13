@@ -88,6 +88,8 @@ Wildcard-Schreibweise: `*:read` bedeutet Lesezugriff auf alle Module, `*:write` 
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Gruppe mehrerer Einträge festlegen: Portweiterleitungsregeln |
 | GET | `/api/portforward/settings` | `portforward:read` | Globale Portweiterleitungs-Einstellungen lesen |
 | PUT | `/api/portforward/settings` | `portforward:write` | Globale Portweiterleitungs-Einstellungen speichern |
+| GET | `/api/portforward/connections` | `portforward:read` | Aktive Portweiterleitungsverbindungen anzeigen |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Aktive Verbindung trennen |
 
 ## Protokoll-Routing
 

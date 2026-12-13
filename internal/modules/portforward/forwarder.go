@@ -65,6 +65,16 @@ func newRoute(rule Rule, settings Settings, log *logbuf.Logger) *route {
 	}
 }
 
+// connf 按「连接日志」开关选择 info 或 debug 级别写日志：开启时连接建立/断开以 info 记录，
+// 关闭时成功连接只走 debug，只有全局日志级别为 debug 才可见。
+func (rt *route) connf(format string, args ...any) {
+	if rt.settings.LogConnections {
+		rt.log.Infof(format, args...)
+	} else {
+		rt.log.Debugf(format, args...)
+	}
+}
+
 // runner 负责一条规则的全部监听器。
 type runner struct {
 	// rule、settings 为启动监听时的配置，决定监听的协议、端口映射与连接上限；运行中只读
@@ -79,10 +89,12 @@ type runner struct {
 	listenErrors []string
 	// listening 为监听成功的端口（协议 -> 端口），自动放行防火墙只放行这些端口
 	listening map[string][]int
+	// conns 登记本规则的活动连接，热更新不影响它
+	conns *connTracker
 }
 
-func newRunner(rule Rule, settings Settings, log *logbuf.Logger) *runner {
-	r := &runner{rule: rule, settings: settings, stats: &l4proxy.Stats{}}
+func newRunner(rule Rule, settings Settings, log *logbuf.Logger, conns *connTracker) *runner {
+	r := &runner{rule: rule, settings: settings, stats: &l4proxy.Stats{}, conns: conns}
 	r.routes.Store(newRoute(rule, settings, log))
 	return r
 }
@@ -152,7 +164,7 @@ func (r *runner) start(parent context.Context) error {
 					r.current().log.Warnf(format, args...)
 				}, func(conn net.Conn) {
 					// 每个连接固定使用建立时的配置，热更新只影响之后的新连接
-					r.handleTCP(ctx, r.current(), conn, targetPort)
+					r.handleTCP(ctx, r.current(), conn, targetPort, proto, addr)
 				})
 			} else {
 				startErr = r.startUDP(ctx, proto, addr, pair.Target, udpTimeout)
@@ -187,7 +199,7 @@ func (rt *route) dialTarget(network string, port int) (net.Conn, error) {
 	return rt.picker.Dial(network, port, time.Duration(rt.settings.DialTimeout)*time.Second)
 }
 
-func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targetPort int) {
+func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targetPort int, proto, listenAddr string) {
 	defer client.Close()
 	// 封禁地址已在 Accept 时拒绝，这里再按名单判断，不命中时不连接目标
 	if !rt.filter.Allows(client.RemoteAddr()) {
@@ -205,6 +217,23 @@ func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targ
 		return
 	}
 	defer target.Close()
+	// 连接日志：开关打开时用 info，关闭时成功连接只走 debug
+	var inBytes, outBytes int64
+	defer func() {
+		// 与卡片上「流量」的口径一致：上行是发给客户端的数据，下行是客户端发来的数据
+		rt.connf("%s 连接已结束，上行 %d 字节，下行 %d 字节", client.RemoteAddr(), outBytes, inBytes)
+	}()
+	// 登记活动连接；closeFn 同时关闭两端，使 netpipe.Join 退出后由 defer remove 清理登记
+	if r.conns != nil {
+		id := r.conns.add(ConnInfo{
+			RuleKey: rt.rule.Key, RuleName: ruleLabel(rt.rule), Protocol: proto, Listen: listenAddr,
+			Client: client.RemoteAddr().String(), Target: target.RemoteAddr().String(), Since: time.Now(),
+		}, func() {
+			_ = client.Close()
+			_ = target.Close()
+		})
+		defer r.conns.remove(id)
+	}
 	// 目标在本机时登记这一跳，管理界面经此规则访问时能识别出访问路径。
 	// 经出站代理时拨出连接的对端是代理（本机代理时两端都是回环地址），不能据此判断目标在本机
 	if !rt.picker.ViaProxy() {
@@ -214,7 +243,7 @@ func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targ
 		rt.log.Warnf("%s 发送 PROXY 协议头失败: %v", client.RemoteAddr(), err)
 		return
 	}
-	rt.log.Debugf("%s -> %s 已连接", client.RemoteAddr(), target.RemoteAddr())
+	rt.connf("%s -> %s 已连接", client.RemoteAddr(), target.RemoteAddr())
 	// 双方都不发送数据的空连接只会占用连接名额，超时断开
 	if err := netpipe.WaitFirstData(ctx, client, target, time.Duration(rt.settings.FirstDataTimeout)*time.Second); err != nil {
 		if errors.Is(err, netpipe.ErrNoData) {
@@ -223,9 +252,9 @@ func (r *runner) handleTCP(ctx context.Context, rt *route, client net.Conn, targ
 		return
 	}
 
-	in, out := netpipe.Join(ctx, client, target)
-	r.stats.BytesIn.Add(in)
-	r.stats.BytesOut.Add(out)
+	inBytes, outBytes = netpipe.Join(ctx, client, target)
+	r.stats.BytesIn.Add(inBytes)
+	r.stats.BytesOut.Add(outBytes)
 }
 
 // udpSession 是一个客户端地址对应的目标连接。
@@ -337,6 +366,22 @@ func (r *runner) startUDP(ctx context.Context, network, addr string, targetPort 
 				sessions[client] = sess
 				r.stats.ActiveConns.Add(1)
 				r.stats.TotalConns.Add(1)
+				// 登记 UDP 会话；closeFn 在 sessions 锁下删除会话并关闭目标连接，pumpUDP 随后退出时清理登记
+				var connID uint64
+				if r.conns != nil {
+					connID = r.conns.add(ConnInfo{
+						RuleKey: rt.rule.Key, RuleName: ruleLabel(rt.rule), Protocol: network, Listen: addr,
+						Client: client.String(), Target: conn.RemoteAddr().String(), Since: time.Now(),
+					}, func() {
+						mu.Lock()
+						if sessions[client] == sess {
+							delete(sessions, client)
+						}
+						mu.Unlock()
+						_ = conn.Close()
+					})
+				}
+				rt.connf("%s UDP 会话已建立，目标 %s", client, conn.RemoteAddr())
 				r.srv.Go(func() {
 					r.pumpUDP(uc, client, sess, idle, func() {
 						mu.Lock()
@@ -344,6 +389,10 @@ func (r *runner) startUDP(ctx context.Context, network, addr string, targetPort 
 							delete(sessions, client)
 						}
 						mu.Unlock()
+						if r.conns != nil {
+							r.conns.remove(connID)
+						}
+						rt.connf("%s UDP 会话已结束", client)
 					})
 				})
 			}

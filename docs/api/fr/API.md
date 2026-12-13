@@ -88,6 +88,8 @@ Syntaxe générique : `*:read` désigne la lecture seule sur tous les modules, `
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Définir le groupe de plusieurs éléments : Règle de redirection de ports |
 | GET | `/api/portforward/settings` | `portforward:read` | Lire les paramètres globaux de redirection de ports |
 | PUT | `/api/portforward/settings` | `portforward:write` | Enregistrer les paramètres globaux de redirection de ports |
+| GET | `/api/portforward/connections` | `portforward:read` | Voir les connexions actives de la redirection de ports |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Déconnecter une connexion active |
 
 ## Routage par protocole
 

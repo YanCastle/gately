@@ -64,5 +64,21 @@
   "filterPlaceholder": "Rechercher nom, groupe, port ou cible",
   "groupCount": "{count} règle(s)",
   "ipAccessNote": "UDP est vérifié par paquet : les paquets des sessions existantes suivent immédiatement la liste modifiée. Modifier la liste n'interrompt pas l'écoute.",
-  "autoFirewallHelp": "Autorise dans le pare-feu local (nftables / iptables / ip6tables) uniquement les ports sur lesquels cette règle écoute, les ports consécutifs étant regroupés en une seule règle et limités à l’adresse d’écoute si elle est renseignée ; retiré quand la règle est désactivée ou supprimée. Pour Gately sur un routeur comme OpenWrt ou un hôte Linux avec pare-feu"
+  "autoFirewallHelp": "Autorise dans le pare-feu local (nftables / iptables / ip6tables) uniquement les ports sur lesquels cette règle écoute, les ports consécutifs étant regroupés en une seule règle et limités à l’adresse d’écoute si elle est renseignée ; retiré quand la règle est désactivée ou supprimée. Pour Gately sur un routeur comme OpenWrt ou un hôte Linux avec pare-feu",
+  "activeConnections": "Connexions actives",
+  "activeConnectionsCount": "Connexions actives ({count})",
+  "connectionsTitle": "Connexions actives",
+  "connectionsAutoRefresh": "Actualisation toutes les 3 secondes tant que la boîte est ouverte ; effet immédiat après fermeture",
+  "connRule": "Règle",
+  "connProtocol": "Protocole",
+  "connListen": "Écoute",
+  "connClient": "Client",
+  "connTarget": "Cible",
+  "connSince": "Durée",
+  "closeConn": "Fermer",
+  "closeConnConfirm": "Fermer cette connexion ?",
+  "closeConnDone": "Fermée",
+  "noConnections": "Aucune connexion active",
+  "logConnections": "Journaliser les connexions",
+  "logConnectionsHelp": "Enregistre dans le journal de cette page l'établissement et la fermeture de chaque connexion (y compris les connexions réussies et les octets transférés) pour diagnostiquer les problèmes de redirection ; génère beaucoup d'entrées quand il y a de nombreuses connexions"
 }

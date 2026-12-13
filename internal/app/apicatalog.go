@@ -66,6 +66,8 @@ var apiCatalog = map[string]epDoc{
 	"POST /api/wol/public/agent/{name}":                  {Summary: "下载网络唤醒客户端脚本", Desc: "`name` 为 gately-agent.sh 或 gately-agent.ps1，表单请求体 `token` 为设备的客户端凭据。安装命令据此下载脚本，并先与 `GET /api/wol/agent-scripts` 给出的 SHA-256 比对再执行。", Body: true},
 	"GET /api/portforward/settings":                      {Summary: "读取端口转发全局设置"},
 	"PUT /api/portforward/settings":                      {Summary: "保存端口转发全局设置", Body: true},
+	"GET /api/portforward/connections":                   {Summary: "查看端口转发的活动连接", Desc: "列出各规则当前的 TCP 连接与 UDP 会话。每项字段：`id` 用于断开，`ruleKey`/`ruleName` 为规则标识与名称，`protocol` 为监听协议（如 tcp、tcp4、udp），`listen` 为监听地址，`client` 为访客地址，`target` 为实际连接的目标地址，`since` 为连接建立时间（RFC 3339）。只反映当前进程：连接结束、规则重启或程序重启后即不再出现。"},
+	"DELETE /api/portforward/connections/{id}":           {Summary: "断开一条活动连接", Desc: "按列表返回的 `id` 断开该 TCP 连接或 UDP 会话，不影响规则本身与其他连接。连接已结束或编号不存在时返回 404。"},
 	"GET /api/protoroute/settings":                       {Summary: "读取协议分流全局设置"},
 	"PUT /api/protoroute/settings":                       {Summary: "保存协议分流全局设置", Body: true},
 	"GET /api/ddns/settings":                             {Summary: "读取 DDNS 全局设置", Desc: "返回 `{enable, deleteRemote}`：`enable` 为模块开关，`deleteRemote` 为删除记录或任务时“同时从服务商删除解析”勾选框的默认值。"},

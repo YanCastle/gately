@@ -84,6 +84,11 @@ export function isProtectedWrite(method: string, url: string): boolean {
     return false
   }
   const p = pathOf(url)
+  // 断开端口转发的活动连接只结束已有转发，不改动监听或访问路径，也不需要确认请求头；
+  // 其他 portforward 写请求（规则、设置等）仍然按配置改动处理
+  if (p.startsWith('/api/portforward/connections')) {
+    return false
+  }
   return CONFIRM_MODULES.test(p) || (method === 'PUT' && p === '/api/system/settings') || (method === 'POST' && p === '/api/system/restart')
 }
 

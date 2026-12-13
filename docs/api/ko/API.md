@@ -88,6 +88,8 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/portforward/rules-group` | `portforward:write` | 포트 포워딩 규칙 그룹 일괄 설정 |
 | GET | `/api/portforward/settings` | `portforward:read` | 포트 포워딩 전역 설정 읽기 |
 | PUT | `/api/portforward/settings` | `portforward:write` | 포트 포워딩 전역 설정 저장 |
+| GET | `/api/portforward/connections` | `portforward:read` | 포트 포워딩 활성 연결 보기 |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | 활성 연결 끊기 |
 
 ## 프로토콜 라우팅
 

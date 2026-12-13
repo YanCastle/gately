@@ -88,6 +88,8 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/portforward/rules-group` | `portforward:write` | 批量设置端口转发规则分组 |
 | GET | `/api/portforward/settings` | `portforward:read` | 读取端口转发全局设置 |
 | PUT | `/api/portforward/settings` | `portforward:write` | 保存端口转发全局设置 |
+| GET | `/api/portforward/connections` | `portforward:read` | 查看端口转发的活动连接 |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | 断开一条活动连接 |
 
 ## 协议分流
 

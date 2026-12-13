@@ -88,6 +88,8 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/portforward/rules-group` | `portforward:write` | ポートフォワードルール のグループを一括設定 |
 | GET | `/api/portforward/settings` | `portforward:read` | ポートフォワードのグローバル設定を読み取り |
 | PUT | `/api/portforward/settings` | `portforward:write` | ポートフォワードのグローバル設定を保存 |
+| GET | `/api/portforward/connections` | `portforward:read` | ポートフォワードのアクティブな接続を表示 |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | アクティブな接続を切断 |
 
 ## プロトコル振り分け
 

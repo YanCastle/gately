@@ -1,17 +1,29 @@
 package portforward
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/wangwanjie/gately/internal/config"
 	"github.com/wangwanjie/gately/internal/l4proxy"
+	"github.com/wangwanjie/gately/internal/logbuf"
 )
 
 // tcpSilent 是只接受连接、从不发送数据的 TCP 目标（客户端先发言的协议，如 HTTP、TLS）。
@@ -194,5 +206,249 @@ func TestPerSourceExemptSettings(t *testing.T) {
 	ign, _ := effectiveLimits(Rule{}, bad)
 	if len(ign.Exempt) != 0 {
 		t.Fatalf("格式错误的豁免列表应忽略: %+v", ign.Exempt)
+	}
+}
+
+// TestConnTracker 验证活动连接登记表的 ID 分配、排序、断开与删除行为。
+func TestConnTracker(t *testing.T) {
+	tr := newConnTracker()
+	if got := tr.list(); got == nil || len(got) != 0 {
+		t.Fatalf("空列表应为非 nil 空切片: %#v", got)
+	}
+	// 序列化空列表应为 [] 而不是 null
+	raw, _ := json.Marshal(tr.list())
+	if string(raw) != "[]" {
+		t.Fatalf("空列表 JSON = %s，期望 []", raw)
+	}
+	var calls atomic.Int32
+	id1 := tr.add(ConnInfo{RuleKey: "r1", Since: time.Now()}, nil)
+	id2 := tr.add(ConnInfo{RuleKey: "r2", Since: time.Now()}, func() { calls.Add(1) })
+	if id1 != 1 || id2 != 2 {
+		t.Fatalf("ID 应从 1 自增: id1=%d id2=%d", id1, id2)
+	}
+	list := tr.list()
+	if len(list) != 2 || list[0].ID != 1 || list[1].ID != 2 || list[0].RuleKey != "r1" {
+		t.Fatalf("列表应按 ID 升序: %+v", list)
+	}
+	// closeConn 只调用一次 closeFn，重复关闭返回 false
+	if !tr.closeConn(id2) || calls.Load() != 1 {
+		t.Fatalf("closeConn 应成功且调用一次 closeFn, calls=%d", calls.Load())
+	}
+	if tr.closeConn(id2) || calls.Load() != 1 {
+		t.Fatalf("重复 closeConn 应返回 false 且不重复调用 closeFn")
+	}
+	if list := tr.list(); len(list) != 1 || list[0].ID != id1 {
+		t.Fatalf("断开后列表应只剩一条: %+v", list)
+	}
+	// remove 不调用 closeFn
+	tr.remove(id1)
+	if list := tr.list(); len(list) != 0 || calls.Load() != 1 {
+		t.Fatalf("remove 后列表应为空且不调用 closeFn: %+v", list)
+	}
+	if tr.closeConn(999) {
+		t.Fatal("关闭不存在的连接应返回 false")
+	}
+}
+
+// TestConnTrackerConcurrent 并发 add/close/remove 不应触发数据竞争或死锁。
+func TestConnTrackerConcurrent(t *testing.T) {
+	tr := newConnTracker()
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				id := tr.add(ConnInfo{}, func() {})
+				_ = tr.list()
+				if j%2 == 0 {
+					tr.closeConn(id)
+				} else {
+					tr.remove(id)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if got := len(tr.list()); got != 0 {
+		t.Fatalf("并发操作结束后列表应为空, 实际 %d", got)
+	}
+}
+
+// TestTCPConnectionTrackingAndClose 验证 TCP 连接登记与通过接口断开的行为。
+func TestTCPConnectionTrackingAndClose(t *testing.T) {
+	targetPort := tcpSilent(t)
+	listenPort := freePort(t, "tcp")
+	rule := Rule{
+		Key: "r-tcp", Name: "TCP 规则", Protocols: []string{"tcp4"}, ListenAddress: "127.0.0.1",
+		ListenPorts: strconv.Itoa(listenPort), TargetAddresses: []string{"127.0.0.1"}, TargetPorts: strconv.Itoa(targetPort),
+	}
+	r := testRunner(rule)
+	if err := r.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer r.stop()
+
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort))
+	client, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	// 等待连接登记完成
+	var list []ConnInfo
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		list = r.conns.list()
+		if len(list) == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(list) != 1 {
+		t.Fatalf("应登记 1 条 TCP 连接, 实际 %d", len(list))
+	}
+	info := list[0]
+	if info.Client == "" || info.Target == "" {
+		t.Fatalf("client/target 不应为空: %+v", info)
+	}
+	if info.Protocol != "tcp4" || info.Listen != addr || info.RuleKey != rule.Key || info.RuleName != rule.Name {
+		t.Fatalf("连接信息不正确: %+v", info)
+	}
+
+	// 通过模块 handler 断开连接
+	m := New()
+	m.conns = r.conns
+	req := httptest.NewRequest(http.MethodDelete, "/api/portforward/connections/"+strconv.FormatUint(info.ID, 10), nil)
+	req.SetPathValue("id", strconv.FormatUint(info.ID, 10))
+	rec := httptest.NewRecorder()
+	m.handleCloseConnection(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("断开应返回 200, 实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]bool
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp["closed"] {
+		t.Fatalf("响应体应为 closed=true: %s", rec.Body.String())
+	}
+
+	// 客户端读应得到 EOF/错误
+	_ = client.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := client.Read(make([]byte, 1)); err == nil {
+		t.Fatal("断开后客户端读应失败")
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for len(r.conns.list()) != 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := r.conns.list(); len(got) != 0 {
+		t.Fatalf("断开后列表应变空, 实际 %+v", got)
+	}
+}
+
+// TestConnectionHandlers 验证列表与断开接口的错误状态码。
+func TestConnectionHandlers(t *testing.T) {
+	m := New()
+	// 空列表应返回 []
+	rec := httptest.NewRecorder()
+	m.handleListConnections(rec, httptest.NewRequest(http.MethodGet, "/api/portforward/connections", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "[]\n" {
+		t.Fatalf("空列表响应 = %q", rec.Body.String())
+	}
+	// 非法编号返回 400
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodDelete, "/api/portforward/connections/abc", nil)
+	req.SetPathValue("id", "abc")
+	m.handleCloseConnection(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("非法编号应返回 400, 实际 %d", rec.Code)
+	}
+	// 不存在的编号返回 404
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/portforward/connections/999", nil)
+	req.SetPathValue("id", "999")
+	m.handleCloseConnection(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("不存在的编号应返回 404, 实际 %d", rec.Code)
+	}
+}
+
+// TestSettingsLogConnectionsPersistence 验证 PUT /settings 接受 logConnections 并能读回与持久化。
+func TestSettingsLogConnectionsPersistence(t *testing.T) {
+	dir := t.TempDir()
+	store, err := config.Open(filepath.Join(dir, "config"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New()
+	m.store = store
+	m.logs = logbuf.New(100, log.New(io.Discard, "", 0))
+	m.cfg = fileConfig{Settings: defaultSettings()}
+
+	s := defaultSettings()
+	s.LogConnections = true
+	body, _ := json.Marshal(s)
+	req := httptest.NewRequest(http.MethodPut, "/api/portforward/settings", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	m.handlePutSettings(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT 应返回 200, 实际 %d: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	m.handleGetSettings(rec, httptest.NewRequest(http.MethodGet, "/api/portforward/settings", nil))
+	var got Settings
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.LogConnections {
+		t.Fatalf("GET 应返回 logConnections=true: %s", rec.Body.String())
+	}
+
+	// 断开连接不应写配置文件：记录文件内容前后一致
+	before, err := os.ReadFile(filepath.Join(store.Dir(), ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.conns.add(ConnInfo{}, func() {})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/portforward/connections/1", nil)
+	req.SetPathValue("id", "1")
+	m.handleCloseConnection(rec, req)
+	after, _ := os.ReadFile(filepath.Join(store.Dir(), ID+".json"))
+	if !bytes.Equal(before, after) {
+		t.Fatal("断开连接不应修改配置文件")
+	}
+
+	// 文件里确实写入了 logConnections
+	want := string([]byte{34}) + "logConnections" + string([]byte{34}) + ": true"
+	if !strings.Contains(string(before), want) {
+		t.Fatalf("配置文件应含 logConnections: %s", before)
+	}
+}
+
+// TestConnfLogLevel 验证连接日志开关：开启时走 info，关闭时走 debug。
+func TestConnfLogLevel(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		logConns  bool
+		wantLevel string
+	}{
+		{"开关关闭", false, logbuf.LevelDebug},
+		{"开关开启", true, logbuf.LevelInfo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := logbuf.New(10, log.New(io.Discard, "", 0))
+			rt := newRoute(Rule{}, Settings{LogConnections: tc.logConns}, buf.Logger("test"))
+			rt.connf("%s -> %s 已连接", "client", "target")
+			entries := buf.Query(0, 0, 0, nil)
+			if len(entries) != 1 {
+				t.Fatalf("应记录 1 条日志, 实际 %d", len(entries))
+			}
+			if entries[0].Level != tc.wantLevel {
+				t.Fatalf("日志级别 = %s, 期望 %s", entries[0].Level, tc.wantLevel)
+			}
+		})
 	}
 }

@@ -3,6 +3,7 @@
     <PageHeader :title="t('portForward.title')" doc="modules/portforward" :desc="t('portForward.desc')" :icon="ArrowLeftRight">
       <CompactToggle v-model="compact" />
       <ListTools :gl="gl" :placeholder="t('portForward.filterPlaceholder')" />
+      <el-button :icon="Activity" @click="openConns">{{ activeTotal > 0 ? t('portForward.activeConnectionsCount', { count: activeTotal }) : t('portForward.activeConnections') }}</el-button>
       <el-button :icon="SlidersHorizontal" @click="openSettings">{{ t('portForward.globalSettings') }}</el-button>
       <el-button type="primary" :icon="Plus" @click="openEditor()">{{ t('portForward.addRule') }}</el-button>
     </PageHeader>
@@ -168,20 +169,58 @@
           <el-input-number v-model="settingsForm.firstDataTimeout" :min="1" :max="3600" />
           <div class="form-help">{{ t('portForward.firstDataTimeoutHelp') }}</div>
         </el-form-item>
+        <el-form-item :label="t('portForward.logConnections')">
+          <el-switch v-model="settingsForm.logConnections" />
+          <div class="form-help">{{ t('portForward.logConnectionsHelp') }}</div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="settingsVisible = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" @click="saveSettings">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="connsVisible" :title="t('portForward.connectionsTitle')" width="980px" :fullscreen="isMobile">
+      <div class="conns-toolbar">
+        <el-button :icon="RefreshCw" :loading="connsLoading" @click="loadConns">{{ t('common.refresh') }}</el-button>
+        <span class="form-help">{{ t('portForward.connectionsAutoRefresh') }}</span>
+      </div>
+      <div v-if="connsError" class="conns-error">{{ connsError }}</div>
+      <el-table :data="conns" row-key="id" size="small" v-loading="connsLoading">
+        <el-table-column prop="ruleName" :label="t('portForward.connRule')" min-width="130" show-overflow-tooltip />
+        <el-table-column prop="protocol" :label="t('portForward.connProtocol')" width="100">
+          <template #default="{ row }: { row: Conn }">
+            <el-tag size="small" effect="plain" class="mono">{{ row.protocol.toUpperCase() }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="listen" :label="t('portForward.connListen')" min-width="150" show-overflow-tooltip class-name="mono" />
+        <el-table-column prop="client" :label="t('portForward.connClient')" min-width="150" show-overflow-tooltip class-name="mono" />
+        <el-table-column prop="target" :label="t('portForward.connTarget')" min-width="150" show-overflow-tooltip class-name="mono" />
+        <el-table-column prop="since" :label="t('portForward.connSince')" width="100">
+          <template #default="{ row }: { row: Conn }">{{ elapsed(row.since) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="90" fixed="right">
+          <template #default="{ row }: { row: Conn }">
+            <el-popconfirm :title="t('portForward.closeConnConfirm')" @confirm="closeConn(row)">
+              <template #reference>
+                <el-button text size="small" type="danger">{{ t('portForward.closeConn') }}</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty v-if="!connsLoading && !connsError" :description="t('portForward.noConnections')" />
+        </template>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { ArrowLeftRight, CopyPlus, Pencil, Plus, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { Activity, ArrowLeftRight, CopyPlus, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { api, errorText, formatBytes } from '../api'
 import GroupedList from '../components/GroupedList.vue'
 import { PORTFORWARD_TEMPLATES, type PortForwardTemplate } from '../emptyTemplates'
@@ -270,6 +309,20 @@ interface Settings {
   dialTimeout: number
   // TCP 连接建立后等待任一方发送数据的秒数，超时断开空连接
   firstDataTimeout: number
+  // 记录每条连接的建立与断开（含成功连接与字节数），用于排查转发问题；会产生较多日志
+  logConnections: boolean
+}
+
+// Conn 是活动连接列表中的一条记录；since 为 RFC 3339 时间（可能带纳秒）
+interface Conn {
+  id: number
+  ruleKey: string
+  ruleName: string
+  protocol: string
+  listen: string
+  client: string
+  target: string
+  since: string
 }
 
 const protocols = [
@@ -300,10 +353,18 @@ const settings = ref<Settings>()
 const settingsForm = ref<Settings>()
 const settingsVisible = ref(false)
 const enabling = ref(false)
+// 活动连接对话框状态；connsTimer 只在对话框可见期间存在
+const connsVisible = ref(false)
+const conns = ref<Conn[]>([])
+const connsLoading = ref(false)
+const connsError = ref('')
+let connsTimer: number | undefined
 // 定时刷新，标签页在后台时暂停
 const polling = usePolling(load, 3000)
 
 const moduleOff = computed(() => settings.value?.enable === false)
+// 活动连接总数为规则卡片统计里的活动连接数之和
+const activeTotal = computed(() => rules.value.reduce((sum, r) => sum + (r.stats?.activeConns ?? 0), 0))
 // 列表的筛选、分组与排序；顺序与分组的修改不会重启转发
 const gl = useGroupedList<RuleView>({
   storageKey: 'portforward.groups',
@@ -379,6 +440,78 @@ async function load() {
 async function loadSettings() {
   settings.value = await api.get<Settings>('/api/portforward/settings')
 }
+
+// elapsed 把连接建立时间格式化为已持续时长；无效时间显示 '-'
+function elapsed(since: string): string {
+  // 后端可能给出纳秒精度，部分浏览器只接受 3 位毫秒，先截断多余的位数
+  const ms = Date.parse(since.replace(/(\.\d{3})\d+/, '$1'))
+  if (!Number.isFinite(ms)) {
+    return '-'
+  }
+  const total = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  const d = Math.floor(total / 86400)
+  const h = Math.floor((total % 86400) / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (d > 0) {
+    return `${d}d ${h}h`
+  }
+  if (h > 0) {
+    return `${h}h ${m}m`
+  }
+  if (m > 0) {
+    return `${m}m ${s}s`
+  }
+  return `${s}s`
+}
+
+function stopConnsTimer() {
+  if (connsTimer !== undefined) {
+    window.clearInterval(connsTimer)
+    connsTimer = undefined
+  }
+}
+
+// openConns 打开对话框并立即加载；打开期间每 3 秒刷新一次，关闭时停止
+function openConns() {
+  connsVisible.value = true
+  void loadConns()
+  stopConnsTimer()
+  connsTimer = window.setInterval(() => {
+    if (connsVisible.value) {
+      void loadConns()
+    }
+  }, 3000)
+}
+
+async function loadConns() {
+  connsLoading.value = true
+  try {
+    conns.value = await api.get<Conn[]>('/api/portforward/connections')
+    connsError.value = ''
+  } catch (e) {
+    connsError.value = errorText(e)
+  } finally {
+    connsLoading.value = false
+  }
+}
+
+async function closeConn(row: Conn) {
+  try {
+    await api.del('/api/portforward/connections/' + row.id)
+    conns.value = conns.value.filter((c) => c.id !== row.id)
+    ElMessage.success(t('portForward.closeConnDone'))
+    void loadConns()
+  } catch (e) {
+    ElMessage.error(errorText(e))
+  }
+}
+
+watch(connsVisible, (visible) => {
+  if (!visible) {
+    stopConnsTimer()
+  }
+})
 
 // 编辑框的前端校验：协议、监听端口与目标地址必填（目标地址的写法问题由 TargetHint 即时提示）
 const formRef = ref<FormInstance>()
@@ -542,6 +675,10 @@ onMounted(() => {
   loadSettings()
   // 定时刷新连接数与流量
   polling.start()
+})
+
+onBeforeUnmount(() => {
+  stopConnsTimer()
 })
 </script>
 

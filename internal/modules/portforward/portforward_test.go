@@ -78,7 +78,7 @@ func udpEcho(t *testing.T) (int, func()) {
 func testRunner(rule Rule) *runner {
 	s := defaultSettings()
 	s.DialTimeout = 1
-	return newRunner(rule, s, logbuf.New(100, log.New(io.Discard, "", 0)).Logger("test"))
+	return newRunner(rule, s, logbuf.New(100, log.New(io.Discard, "", 0)).Logger("test"), newConnTracker())
 }
 
 func TestTCPForward(t *testing.T) {

@@ -64,5 +64,21 @@
   "filterPlaceholder": "搜索名称、分组、端口或目标",
   "groupCount": "{count} 条规则",
   "ipAccessNote": "UDP 按数据包判断，名单变化后已有会话的数据包也立即按新名单处理。修改名单不会中断监听。",
-  "autoFirewallHelp": "在本机防火墙（nftables / iptables / ip6tables）只放行本规则监听成功的端口，连续端口合并为一条规则，填写了监听地址时只放行该地址；规则停用或删除时撤销。适用于 Gately 运行在 OpenWrt 等路由器或开启了防火墙的 Linux 主机上"
+  "autoFirewallHelp": "在本机防火墙（nftables / iptables / ip6tables）只放行本规则监听成功的端口，连续端口合并为一条规则，填写了监听地址时只放行该地址；规则停用或删除时撤销。适用于 Gately 运行在 OpenWrt 等路由器或开启了防火墙的 Linux 主机上",
+  "activeConnections": "活动连接",
+  "activeConnectionsCount": "活动连接 ({count})",
+  "connectionsTitle": "活动连接",
+  "connectionsAutoRefresh": "打开期间每 3 秒自动刷新，断开后立即生效",
+  "connRule": "规则",
+  "connProtocol": "协议",
+  "connListen": "监听",
+  "connClient": "客户端",
+  "connTarget": "目标",
+  "connSince": "已持续",
+  "closeConn": "断开",
+  "closeConnConfirm": "确定断开这条连接？",
+  "closeConnDone": "已断开",
+  "noConnections": "当前没有活动连接",
+  "logConnections": "记录连接日志",
+  "logConnectionsHelp": "打开后把每条连接的建立与断开（含成功连接与字节数）写入本页日志，用于排查转发问题；连接很多时日志较多"
 }

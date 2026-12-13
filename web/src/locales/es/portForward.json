@@ -64,5 +64,21 @@
   "filterPlaceholder": "Buscar nombre, grupo, puerto o destino",
   "groupCount": "{count} reglas",
   "ipAccessNote": "UDP se comprueba por paquete, así que los paquetes de sesiones existentes siguen al instante la lista modificada. Editar la lista no interrumpe la escucha.",
-  "autoFirewallHelp": "Permite en el cortafuegos local (nftables / iptables / ip6tables) solo los puertos en los que esta regla escucha, con los puertos consecutivos unidos en una sola regla y limitado a la dirección de escucha si se indica; se retira al desactivar o eliminar la regla. Para Gately en un router como OpenWrt o en un host Linux con cortafuegos"
+  "autoFirewallHelp": "Permite en el cortafuegos local (nftables / iptables / ip6tables) solo los puertos en los que esta regla escucha, con los puertos consecutivos unidos en una sola regla y limitado a la dirección de escucha si se indica; se retira al desactivar o eliminar la regla. Para Gately en un router como OpenWrt o en un host Linux con cortafuegos",
+  "activeConnections": "Conexiones activas",
+  "activeConnectionsCount": "Conexiones activas ({count})",
+  "connectionsTitle": "Conexiones activas",
+  "connectionsAutoRefresh": "Se actualiza cada 3 segundos mientras está abierto; los cambios se aplican al instante",
+  "connRule": "Regla",
+  "connProtocol": "Protocolo",
+  "connListen": "Escucha",
+  "connClient": "Cliente",
+  "connTarget": "Destino",
+  "connSince": "Duración",
+  "closeConn": "Cerrar",
+  "closeConnConfirm": "¿Cerrar esta conexión?",
+  "closeConnDone": "Cerrada",
+  "noConnections": "No hay conexiones activas",
+  "logConnections": "Registrar conexiones",
+  "logConnectionsHelp": "Registra en el registro de esta página el establecimiento y cierre de cada conexión (incluidas las conexiones correctas y los recuentos de bytes) para diagnosticar problemas de reenvío; genera muchos registros cuando hay muchas conexiones"
 }

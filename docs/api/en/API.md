@@ -88,6 +88,8 @@ Wildcards: `*:read` means read-only access to all modules; `*:write` or `*` mean
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Set group in bulk: Port forwarding rule |
 | GET | `/api/portforward/settings` | `portforward:read` | Read port forwarding global settings |
 | PUT | `/api/portforward/settings` | `portforward:write` | Save port forwarding global settings |
+| GET | `/api/portforward/connections` | `portforward:read` | View active port forwarding connections |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Disconnect an active connection |
 
 ## Protocol Routing
 

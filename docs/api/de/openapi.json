@@ -38879,6 +38879,118 @@
         "x-token-allowed": true
       }
     },
+    "/api/portforward/connections": {
+      "get": {
+        "description": "Listet die aktuellen TCP-Verbindungen und UDP-Sitzungen aller Regeln auf. Jeder Eintrag enthält folgende Felder: `id` zum Trennen, `ruleKey`/`ruleName` für Kennung und Name der Regel, `protocol` für das Listener-Protokoll (z. B. tcp, tcp4, udp), `listen` für die Listen-Adresse, `client` für die Adresse des Besuchers, `target` für die tatsächliche Zieladresse und `since` für den Zeitpunkt der Herstellung (RFC 3339). Es werden nur Verbindungen des aktuellen Prozesses angezeigt: Sie verschwinden beim Ende der Verbindung, beim Neustart der Regel oder beim Neustart des Programms.\n\nErforderliche Berechtigung: `portforward:read`.",
+        "responses": {
+          "200": {
+            "description": "Erfolgreich"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Anfrageparameter fehlerhaft"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token ungültig, abgelaufen oder nicht angemeldet"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Dem Token fehlt die erforderliche Berechtigung"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Aktive Portweiterleitungsverbindungen anzeigen",
+        "tags": [
+          "Portweiterleitung"
+        ],
+        "x-required-scope": "portforward:read",
+        "x-token-allowed": true
+      }
+    },
+    "/api/portforward/connections/{id}": {
+      "delete": {
+        "description": "Trennt die TCP-Verbindung bzw. UDP-Sitzung mit der aus der Liste stammenden `id`, ohne die Regel oder andere Verbindungen zu beeinflussen. Gibt 404 zurück, wenn die Verbindung bereits beendet ist oder die ID nicht existiert.\n\nErforderliche Berechtigung: `portforward:write`.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Erfolgreich"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Anfrageparameter fehlerhaft"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Token ungültig, abgelaufen oder nicht angemeldet"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Dem Token fehlt die erforderliche Berechtigung"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Aktive Verbindung trennen",
+        "tags": [
+          "Portweiterleitung"
+        ],
+        "x-required-scope": "portforward:write",
+        "x-token-allowed": true
+      }
+    },
     "/api/portforward/logs": {
       "delete": {
         "description": "Löscht auch die Protokolldateien auf der Festplatte, rotierte Dateien, Archive und die Quellenliste.\n\nErforderliche Berechtigung: `portforward:write`.",

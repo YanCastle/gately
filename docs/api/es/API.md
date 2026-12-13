@@ -88,6 +88,8 @@ Comodines: `*:read` equivale a solo lectura en todos los módulos; `*:write` o `
 | PUT | `/api/portforward/rules-group` | `portforward:write` | Asignar grupo a varios elementos: Regla de reenvío de puertos |
 | GET | `/api/portforward/settings` | `portforward:read` | Leer los ajustes globales de reenvío de puertos |
 | PUT | `/api/portforward/settings` | `portforward:write` | Guardar los ajustes globales de reenvío de puertos |
+| GET | `/api/portforward/connections` | `portforward:read` | Ver conexiones activas del reenvío de puertos |
+| DELETE | `/api/portforward/connections/{id}` | `portforward:write` | Desconectar una conexión activa |
 
 ## Enrutamiento por protocolo
 
