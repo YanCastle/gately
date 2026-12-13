@@ -38,6 +38,8 @@ type siteMetrics struct {
 	countries map[string]int64
 	bytesOut  int64
 	status    [6]int64
+	// statusCodes 为按精确状态码的响应数，Prometheus 指标按 status 标签导出；首次登记时创建
+	statusCodes map[int]int64
 	// lat 为首字节延迟统计，首次登记延迟时才分配
 	lat *latState
 	// rate 为秒级速率（自带锁，不受 mu 保护），recent 为近期活动的访客地址
@@ -47,6 +49,59 @@ type siteMetrics struct {
 
 func newSiteMetrics() *siteMetrics {
 	return &siteMetrics{ips: map[string]int64{}, countries: map[string]int64{}, recent: newRecentIPs()}
+}
+
+// billableSnapshotRow 是一个状态码下的计费统计快照。
+type billableSnapshotRow struct {
+	Status   int
+	Requests int64
+	Bytes    int64
+}
+
+// addBillable 按状态码登记一次计费请求，bytes 为本次的计费字节。
+func (s *SiteStats) addBillable(status int, bytes int64) {
+	s.billableMu.Lock()
+	defer s.billableMu.Unlock()
+	if s.billableStatus == nil {
+		s.billableStatus = map[int]*billableCount{}
+	}
+	c := s.billableStatus[status]
+	if c == nil {
+		c = &billableCount{}
+		s.billableStatus[status] = c
+	}
+	c.Requests++
+	c.Bytes += bytes
+}
+
+// billableRows 返回按状态码升序的计费统计，供 Prometheus 指标导出。
+func (s *SiteStats) billableRows() []billableSnapshotRow {
+	s.billableMu.Lock()
+	defer s.billableMu.Unlock()
+	out := make([]billableSnapshotRow, 0, len(s.billableStatus))
+	for code, c := range s.billableStatus {
+		out = append(out, billableSnapshotRow{Status: code, Requests: c.Requests, Bytes: c.Bytes})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Status < out[j].Status })
+	return out
+}
+
+// statusCodeRow 是一个状态码的响应数快照。
+type statusCodeRow struct {
+	Status int
+	Count  int64
+}
+
+// statusCodeRows 返回按状态码升序的响应数，供 Prometheus 指标导出。
+func (m *siteMetrics) statusCodeRows() []statusCodeRow {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]statusCodeRow, 0, len(m.statusCodes))
+	for code, n := range m.statusCodes {
+		out = append(out, statusCodeRow{Status: code, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Status < out[j].Status })
+	return out
 }
 
 // record 登记一次请求；lat 为首字节延迟，小于 0 表示不计入延迟统计。请求计数与延迟在同一次加锁内登记。
@@ -78,6 +133,10 @@ func (m *siteMetrics) record(ip netip.Addr, status int, bytes int64, lat time.Du
 	if class >= 1 && class <= 5 {
 		m.status[class]++
 	}
+	if m.statusCodes == nil {
+		m.statusCodes = map[int]int64{}
+	}
+	m.statusCodes[status]++
 	if _, ok := m.ips[key]; !ok && len(m.ips) >= topKeysCap {
 		m.ips = pruneTopKeys(m.ips, topKeysCap/2)
 	}
@@ -281,10 +340,22 @@ func (m *Module) Metrics() []module.Sample {
 		add("gately_site_response_bytes_total", "Total response bytes of the site", module.MetricCounter, r.labels, float64(bytes))
 	}
 	for _, r := range rows {
-		add("gately_site_billable_requests_total", "Requests counted for billing logs of the site", module.MetricCounter, r.labels, float64(r.h.stats.BillableRequests.Load()))
+		for _, st := range r.h.stats.billableRows() {
+			add("gately_site_billable_requests_total", "Requests counted for billing logs of the site by response status", module.MetricCounter,
+				with(r.labels, "status", strconv.Itoa(st.Status)), float64(st.Requests))
+		}
 	}
 	for _, r := range rows {
-		add("gately_site_billable_bytes_total", "Uncompressed response bytes counted for billing logs of the site", module.MetricCounter, r.labels, float64(r.h.stats.BillableBytes.Load()))
+		for _, st := range r.h.stats.billableRows() {
+			add("gately_site_billable_bytes_total", "Uncompressed response bytes counted for billing logs of the site by response status", module.MetricCounter,
+				with(r.labels, "status", strconv.Itoa(st.Status)), float64(st.Bytes))
+		}
+	}
+	for _, r := range rows {
+		for _, st := range r.h.metrics.statusCodeRows() {
+			add("gately_site_response_status_total", "Responses of the site by exact status code", module.MetricCounter,
+				with(r.labels, "status", strconv.Itoa(st.Status)), float64(st.Count))
+		}
 	}
 	// 计费导出是尽力而为的：队列满时丢弃、写入失败时重试后丢弃，两者都要能看见才能对账
 	if e := currentBilling(); e != nil {

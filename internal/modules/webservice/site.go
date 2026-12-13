@@ -58,8 +58,18 @@ type SiteStats struct {
 	// BillableRequests 与 BillableBytes 为计费日志统计的计费请求数与计费字节（压缩前），供对照 OpenObserve 对账
 	BillableRequests atomic.Int64
 	BillableBytes    atomic.Int64
+	// billableStatus 按响应状态码累计计费请求与字节，Prometheus 指标按 status 标签导出；
+	// 首次登记计费请求时创建，没有计费的站点不占这块内存
+	billableMu     sync.Mutex
+	billableStatus map[int]*billableCount
 	// Blocked 为按原因分的拦截次数
 	Blocked [blockKinds]atomic.Int64
+}
+
+// billableCount 是一个响应状态码下的计费请求数与计费字节。
+type billableCount struct {
+	Requests int64
+	Bytes    int64
 }
 
 // blocked 返回按原因分的拦截次数。

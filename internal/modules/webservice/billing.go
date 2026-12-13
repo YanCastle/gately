@@ -237,6 +237,7 @@ func (b *billingCapture) emit(h *siteHandler, r *http.Request, rec *statusRecord
 	if rec2.Billable {
 		h.stats.BillableRequests.Add(1)
 		h.stats.BillableBytes.Add(rec2.BytesOutBillable)
+		h.stats.addBillable(rec2.Status, rec2.BytesOutBillable)
 	}
 }
 

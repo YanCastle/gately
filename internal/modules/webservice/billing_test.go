@@ -210,3 +210,64 @@ func TestBillingHeadRequest(t *testing.T) {
 		t.Fatal("等待计费记录超时")
 	}
 }
+
+// 计费统计按响应状态码分别累计，指标据此带 status 标签导出。
+func TestBillingStatusRows(t *testing.T) {
+	stats := &SiteStats{}
+	stats.addBillable(200, 100)
+	stats.addBillable(200, 50)
+	stats.addBillable(404, 10)
+	rows := stats.billableRows()
+	if len(rows) != 2 || rows[0].Status != 200 || rows[0].Requests != 2 || rows[0].Bytes != 150 || rows[1].Status != 404 || rows[1].Requests != 1 {
+		t.Fatalf("按状态码统计不对: %+v", rows)
+	}
+}
+
+// 站点响应按精确状态码统计，指标据此导出 status 标签。
+func TestSiteStatusCodeRows(t *testing.T) {
+	m := newSiteMetrics()
+	now := time.Now()
+	m.record(netip.MustParseAddr("127.0.0.1"), 200, 10, -1, now)
+	m.record(netip.MustParseAddr("127.0.0.1"), 404, 0, -1, now)
+	m.record(netip.MustParseAddr("127.0.0.1"), 404, 0, -1, now)
+	rows := m.statusCodeRows()
+	if len(rows) != 2 || rows[0].Status != 200 || rows[0].Count != 1 || rows[1].Status != 404 || rows[1].Count != 2 {
+		t.Fatalf("按状态码统计不对: %+v", rows)
+	}
+}
+
+// Prometheus 指标里，计费请求数与站点响应数都带 status 标签。
+func TestBillingMetricsExposeStatus(t *testing.T) {
+	startBillingSink(t)
+	m := newBillingTestModule(t)
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	l := Listener{Sites: []Site{{
+		Enable: true, Key: "s1", Name: "指标", Domains: []string{"metrics.it.test"},
+		Type: TypeText, Text: "ok", BillingLog: true,
+	}}}
+	l.Key = "l1"
+	addr, run := startRunnerLogs(t, l, nil, nil, logs)
+	m.mu.Lock()
+	m.runners[l.Key] = run
+	m.mu.Unlock()
+
+	resp, _ := billingRequest(t, addr, "metrics.it.test", http.MethodGet, "/m", nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("状态码 = %d", resp.StatusCode)
+	}
+
+	found := map[string]bool{}
+	for _, s := range m.Metrics() {
+		if s.Name != "gately_site_billable_requests_total" && s.Name != "gately_site_billable_bytes_total" && s.Name != "gately_site_response_status_total" {
+			continue
+		}
+		if s.Labels["status"] == "200" {
+			found[s.Name] = true
+		}
+	}
+	for _, name := range []string{"gately_site_billable_requests_total", "gately_site_billable_bytes_total", "gately_site_response_status_total"} {
+		if !found[name] {
+			t.Errorf("指标 %s 缺少 status=\"200\" 的样本", name)
+		}
+	}
+}
