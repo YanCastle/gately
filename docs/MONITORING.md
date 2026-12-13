@@ -159,3 +159,28 @@ go test ./internal/modules/webservice/ -run TestBillingOpenObserve -count=1 -v
 ```
 
 测试会为每个用例建独立的流（`GATELY_OO_STREAM` 前缀加随机后缀），覆盖本站压缩、未压缩、上游已压缩估算、请求体字节、访问控制拦截五条路径；未设置环境变量时自动跳过，普通 `go test ./...` 不依赖 OpenObserve。加 `GATELY_OO_CLEANUP=1` 会在每个用例结束时删除它的流。
+
+## 监控数据导出（站点访问、端口转发、主机、运行时、安全）
+
+计费日志是按请求逐条写入，适合对账；监控数据是按间隔汇总的增量，适合看趋势与健康状态，
+两类数据分开配置、写入不同的流：
+
+1. 在「设置 → 可观测」的计费日志卡片里填写 OpenObserve 地址、组织与凭据（两类数据共用同一个连接）。
+2. 在「监控数据导出」卡片启用，勾选需要的类别与采样间隔（5~3600 秒，默认 30），保存后立即生效。
+
+各类别写入独立的流，字段以 `kind` 区分行类型：
+
+| 流（默认） | `kind` | 字段 |
+| --- | --- | --- |
+| `gately_web_access` | `site` | `listener`、`site`、`site_key`、`domains`、`requests`、`bytes`、`s2xx`/`s3xx`/`s4xx`/`s5xx`、`ttfb_ms_avg`（本间隔增量） |
+| `gately_port_forward` | `rule` | `rule`、`protocol`（tcp/udp/tcp+udp）、`active_conns`（瞬时）、`total_conns`、`bytes_in`、`bytes_out`（本间隔增量） |
+| `gately_host` | `host`/`nic` | 主机行：`cpu_usage`、`load1/5/15`、`mem_total/used/available`、`swap_*`、`disk_*`、`uptime_seconds`；网卡行：`iface`、`mtu`、`rx_bytes`/`tx_bytes`（累计）、`rx_rate`/`tx_rate`（字节/秒） |
+| `gately_runtime` | `runtime` | `goroutines`、`heap_alloc`/`heap_sys`/`heap_objects`、`num_gc`、`gc_pause_total_ns`/`gc_pause_last_ns`、`gc_cpu_fraction`、`sys` |
+| `gately_security` | `event` | `type`、`level`、`source`（来源模块）、`count`（本间隔发生次数，按三元组聚合） |
+
+要点：
+
+- **站点访问覆盖全部站点**，与是否开启计费日志无关；每个间隔一行，首轮只建立基线，所以启用后的第一行是 0，之后才反映流量。
+- 端口转发的 `active_conns` 是采样时的瞬时值，其余为增量；规则被删除后不再上报。
+- 安全事件来自事件总线（WAF 拦截、认证失败与封禁、入侵防护封禁、敲门结果、新地址登录等），只上报聚合计数，不保存事件正文。
+- 队列满或写入失败只影响监控数据，不影响转发；各类别的已写入/失败/丢弃与最近错误在设置页的「导出状态」里显示，也可用 `GET /api/webservice/settings/telemetry/status` 读取。
