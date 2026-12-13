@@ -21,6 +21,11 @@ build:
 test:
 	go test -race ./...
 
+# 计费日志集成测试：需要真实的 OpenObserve，通过 GATELY_OO_URL / GATELY_OO_USER /
+# GATELY_OO_PASSWORD（可选 GATELY_OO_ORG、GATELY_OO_STREAM、GATELY_OO_CLEANUP）连接，未设置时自动跳过
+test-oo:
+	go test ./internal/modules/webservice/ -run TestBillingOpenObserve -count=1 -v
+
 # 导出 API 文档（openapi.json 与 API.md），供官网 https://gately.cn 发布
 api-docs:
 	go run ./cmd/gately -api-docs docs/api

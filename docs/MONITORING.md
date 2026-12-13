@@ -42,6 +42,9 @@ scrape_configs:
 | `gately_site_responses_total{listener,site,class}` | counter | 按状态类别（2xx/3xx/4xx/5xx）的响应数 |
 | `gately_site_response_bytes_total` / `gately_site_errors_total` / `gately_site_active_requests` | counter / counter / gauge | 站点响应字节数、后端错误数、进行中请求数 |
 | `gately_site_blocked_total{listener,site,reason}` | counter | 按原因（`ban`、`ip`、`country`、`rateLimit`、`waf`）统计的拦截次数 |
+| `gately_site_billable_requests_total{listener,site}` | counter | 计费日志统计的计费请求数（不含管理员、被拦截、断开连接与未匹配域名的请求） |
+| `gately_site_billable_bytes_total{listener,site}` | counter | 计费日志统计的计费字节：本层压缩时为压缩前正文长度，上游已压缩时按线缆字节 ×3 估算 |
+| `gately_billing_dropped_total` / `gately_billing_failed_total` | counter | 计费记录因队列满被丢弃、写入 OpenObserve 失败的条数（开启计费日志时导出） |
 | `gately_site_request_duration_seconds{listener,site,le}` | histogram | 站点首字节延迟直方图（秒），`le` 取 0.005 到 60 共 13 档；不含 WebSocket 等协议升级与被断开的请求 |
 | `gately_upstream_up{listener,site,upstream[,route]}` | gauge | 后端是否健康；分路径与按用户分流的后端另带 `route` 标签（路径前缀或 `@用户列表`） |
 | `gately_upstream_requests_total{listener,site,upstream[,route]}` | counter | 转发到后端的累计请求数 |
@@ -97,3 +100,52 @@ curl -fsS http://127.0.0.1:16680/api/health
 ```
 
 两台 Gately 配合 keepalived 做主备的完整步骤见 [主备部署](https://gately.cn/docs/guide/high-availability)。
+
+## Web 访问计费日志（OpenObserve）
+
+站点可以按域名把访客流量写入 OpenObserve，用于按客户结算；未开启的站点没有额外开销。
+
+1. 「设置 → Web 服务 → 计费日志（OpenObserve）」填写地址（例如 `http://10.0.1.1:5080`）、组织（默认 `default`）、流（默认 `gately_web_billing`）、账号与摄入令牌。
+2. 在站点「基本」页打开「计费日志」，或在站点列表中批量开启。
+
+每条记录写入 `{地址}/api/{组织}/{流}/_json`，字段名即 OpenObserve 的列名：
+
+| 字段 | 说明 |
+| --- | --- |
+| `_timestamp` | 请求开始时间（微秒） |
+| `request_id` | 本次请求的跟踪号，取访客的 `X-Request-ID`（不合规时重新生成），并回写响应头 `X-Gately-Request-Id` |
+| `visitor_id` / `visitor_source` | 访客标识，暂为预留（当前 `visitor_source=none`） |
+| `tenant_id` | 客户标识，预留给域名到客户的映射 |
+| `site` / `site_key` / `listener` / `domain` | 站点名称、站点 key、监听 key、访客请求的域名 |
+| `client_ip` / `ip_version` / `country` | 访客地址、4 或 6、GeoIP 国家（未加载数据库时为空） |
+| `method` / `path` / `status` | 请求方法、重写前的路径（不含查询串）、响应状态码 |
+| `proto` / `transport` / `tls_version` | HTTP/1.1、HTTP/2.0、HTTP/3.0，传输层 `tcp`/`quic`，TLS 版本（明文为空） |
+| `device_type` / `platform` / `network_type` / `user_agent` | 设备类型（desktop/mobile/tablet/bot/api）、平台、网络类型（多数浏览器不带，为 unknown）、User-Agent |
+| `bytes_in` / `bytes_in_declared` / `bytes_in_source` | 请求体字节：实际读到量（`counted`）、Content-Length（`declared`）或拿不到（`none`） |
+| `bytes_out_wire` / `bytes_out_raw` / `bytes_out_billable` / `bytes_out_source` | 线缆字节、压缩前正文长度、计费字节与来源（`raw`/`wire`/`estimated_x3`/`excluded`） |
+| `duration_ms` / `ttfb_ms` | 请求总耗时与首字节延迟（毫秒） |
+| `upstream` / `cache` / `deny` / `user` | 后端、缓存、拦截原因、管理员用户名（仅作上下文，不参与计费） |
+| `billable` / `exclude_reason` | 是否计费；不计费时为 `admin`、`deny`、`closed`、`unmatched` |
+
+计费口径：
+
+| 场景 | `bytes_out_billable` | `bytes_out_source` |
+| --- | --- | --- |
+| 本站压缩（br/gzip） | 压缩前正文长度 | `raw` |
+| 未压缩、无 Content-Encoding | 线缆字节 | `wire` |
+| 有 Content-Encoding 但不是本站压缩（上游压缩、预压缩文件） | 线缆字节 ×3 | `estimated_x3` |
+| HEAD、204、205、304、101 | 0（只计请求） | `wire` |
+| 管理员、被拦截、444/499、未匹配域名的默认站点 | 0 | `excluded` |
+
+导出是尽力而为的：队列最多 8192 条，每 500 条或 1 秒发一批（gzip + Basic 认证），OpenObserve 不可达时丢弃并计入上表中的丢弃/失败指标，不写本地文件、不阻塞转发。
+
+### 集成测试
+
+```bash
+GATELY_OO_URL=http://10.0.1.1:5080 \
+GATELY_OO_USER=gately@tsyun.fun \
+GATELY_OO_PASSWORD='摄入令牌或密码' \
+go test ./internal/modules/webservice/ -run TestBillingOpenObserve -count=1 -v
+```
+
+测试会为每个用例建独立的流（`GATELY_OO_STREAM` 前缀加随机后缀），覆盖本站压缩、未压缩、上游已压缩估算、请求体字节、访问控制拦截五条路径；未设置环境变量时自动跳过，普通 `go test ./...` 不依赖 OpenObserve。加 `GATELY_OO_CLEANUP=1` 会在每个用例结束时删除它的流。
