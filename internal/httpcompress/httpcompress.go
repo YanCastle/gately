@@ -4,12 +4,14 @@ package httpcompress
 import (
 	"bufio"
 	"compress/gzip"
+	"context"
 	"io"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/andybalholm/brotli"
 )
@@ -74,9 +76,11 @@ func Negotiate(accept string) string {
 // compressWriter 在首次写出响应头时决定是否压缩。
 type compressWriter struct {
 	http.ResponseWriter
-	req     *http.Request
-	enc     string
-	w       io.WriteCloser
+	req *http.Request
+	enc string
+	w   io.WriteCloser
+	// raw 不为 nil 时累加压缩前的响应字节，供计费日志取原始正文长度
+	raw     *Counter
 	decided bool
 	// active 表示由本层压缩；上游已自带 Content-Encoding（如预压缩文件、反代上游的 gzip）时为 false，
 	// 不能用响应头是否等于 enc 判断，否则上游 gzip 遇到只接受 gzip 的客户端会被再压一次
@@ -104,6 +108,9 @@ func (c *compressWriter) decide(status int, sniff []byte) {
 		return
 	}
 	c.active = true
+	if c.raw != nil {
+		c.raw.compressed.Store(true)
+	}
 	h.Del("Content-Length")
 	h.Set("Content-Encoding", c.enc)
 	addVary(h, "Accept-Encoding")
@@ -131,6 +138,9 @@ func (c *compressWriter) WriteHeader(code int) {
 }
 
 func (c *compressWriter) Write(p []byte) (int, error) {
+	if c.raw != nil {
+		c.raw.add(len(p))
+	}
 	if !c.decided {
 		c.decide(http.StatusOK, p)
 		c.ResponseWriter.WriteHeader(http.StatusOK)
@@ -203,6 +213,37 @@ func (c *compressWriter) finish() {
 	c.active = false
 }
 
+// Counter 统计压缩前的响应字节数。Handler 把处理器写出的每个字节累加进来；
+// Compressed 表示本层确实压缩了这次响应，只有此时 Bytes 才是压缩前的正文长度
+// （上游自带 Content-Encoding 时写出的本来就是压缩数据，不能用它当压缩前的长度）。
+type Counter struct {
+	bytes      atomic.Int64
+	compressed atomic.Bool
+}
+
+// Bytes 返回压缩前写出的字节数。
+func (c *Counter) Bytes() int64 { return c.bytes.Load() }
+
+// Compressed 返回本层是否压缩了这次响应。
+func (c *Counter) Compressed() bool { return c.compressed.Load() }
+
+func (c *Counter) add(n int) { c.bytes.Add(int64(n)) }
+
+// counterKey 是请求上下文中计数器的键。
+type counterKey struct{}
+
+// WithCounter 让 Handler 在压缩前把写出的字节数累加到 c。只应在需要记录响应大小时调用，
+// 未放入计数器时 Handler 不产生额外开销。
+func WithCounter(ctx context.Context, c *Counter) context.Context {
+	return context.WithValue(ctx, counterKey{}, c)
+}
+
+// CounterFrom 返回请求上下文中的计数器，未设置时为 nil。
+func CounterFrom(ctx context.Context) *Counter {
+	c, _ := ctx.Value(counterKey{}).(*Counter)
+	return c
+}
+
 // Handler 对可压缩的响应启用 br / gzip。WebSocket 升级请求直接放行。
 func Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +252,7 @@ func Handler(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		cw := &compressWriter{ResponseWriter: w, req: r, enc: enc}
+		cw := &compressWriter{ResponseWriter: w, req: r, enc: enc, raw: CounterFrom(r.Context())}
 		defer cw.finish()
 		next.ServeHTTP(cw, r)
 	})
