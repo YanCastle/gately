@@ -1,8 +1,10 @@
 {
   "title": "Importar configuração do nginx",
   "intro": "Cole blocos server ou execute o comando abaixo no host do nginx e cole a saída completa (ela inclui os arquivos de include). Você revisa o resultado antes de importar; domínios já existentes são ignorados.",
+  "snippetIntro": "Você pode colar uma única location, um bloco server ou a saída do nginx -T. Locations avulsas são interpretadas como um site padrão na porta 80.",
   "npmIntro": "Nginx Proxy Manager: execute o comando abaixo no host do NPM (com o nome do contêiner do NPM) e cole a saída completa.",
   "npmCommand": "docker exec <conteiner-npm> nginx -T",
+  "fullHelpSummary": "Configuração completa e Nginx Proxy Manager",
   "readFile": "Ler de arquivo",
   "preview": "Pré-visualizar",
   "import": "Importar {count} sites",
@@ -18,6 +20,7 @@
   "typeRedirect": "Redirecionamento",
   "typeText": "Texto fixo",
   "typeClose": "Fechar conexão",
+  "stripPrefix": "Remover prefixo",
   "skipped": "Não importado: {reason}",
   "certMissing": "Ainda não há certificado para estes domínios: {domains}",
   "certFiles": " (o nginx usa {files}; adicione pelo caminho do arquivo na página de certificados)",

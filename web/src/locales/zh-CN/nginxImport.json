@@ -1,8 +1,10 @@
 {
   "title": "导入 nginx 配置",
   "intro": "粘贴 server 块，或在 nginx 所在主机执行下面的命令并粘贴完整输出（会包含 include 的文件）。导入前先预览转换结果，已存在的域名会跳过。",
+  "snippetIntro": "可以直接粘贴单个 location、server 块或 nginx -T 输出；裸 location 会按默认 80 端口站点解析。",
   "npmIntro": "Nginx Proxy Manager：在 NPM 所在主机执行下面的命令（换成 NPM 的容器名），粘贴完整输出。",
   "npmCommand": "docker exec <NPM 容器名> nginx -T",
+  "fullHelpSummary": "完整配置与 Nginx Proxy Manager",
   "readFile": "从文件读取",
   "preview": "预览",
   "import": "导入 {count} 个站点",
@@ -18,6 +20,7 @@
   "typeRedirect": "重定向",
   "typeText": "固定内容",
   "typeClose": "断开连接",
+  "stripPrefix": "去前缀转发",
   "skipped": "不导入：{reason}",
   "certMissing": "还没有覆盖这些域名的证书：{domains}",
   "certFiles": "（nginx 使用 {files}，可在证书页按文件路径添加）",

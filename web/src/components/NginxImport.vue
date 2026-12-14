@@ -2,10 +2,15 @@
   <el-dialog v-model="visible" :title="t('nginxImport.title')" width="860px" top="5vh" :fullscreen="isMobile" @closed="reset">
     <template v-if="!report">
       <div class="form-help intro">{{ t('nginxImport.intro') }}</div>
-      <pre class="cmd mono">nginx -T</pre>
-      <!-- Nginx Proxy Manager 运行在容器里，在容器内执行 nginx -T 取完整配置 -->
-      <div class="form-help intro">{{ t('nginxImport.npmIntro') }}</div>
-      <pre class="cmd mono">{{ t('nginxImport.npmCommand') }}</pre>
+      <div class="form-help snippet">{{ t('nginxImport.snippetIntro') }}</div>
+      <details class="full-help">
+        <summary>{{ t('nginxImport.fullHelpSummary') }}</summary>
+        <div class="form-help intro">{{ t('nginxImport.intro') }}</div>
+        <pre class="cmd mono">nginx -T</pre>
+        <!-- Nginx Proxy Manager 运行在容器里，在容器内执行 nginx -T 取完整配置 -->
+        <div class="form-help intro">{{ t('nginxImport.npmIntro') }}</div>
+        <pre class="cmd mono">{{ t('nginxImport.npmCommand') }}</pre>
+      </details>
       <el-input v-model="config" type="textarea" :rows="14" class="mono" :placeholder="PLACEHOLDER" />
       <div class="row">
         <label class="file-pick"><Upload :size="14" />{{ t('nginxImport.readFile') }}<input type="file" accept=".conf,.txt,text/plain" @change="readFile" /></label>
@@ -42,6 +47,15 @@
             <span v-if="s.certFiles?.length" class="mono">{{ t('nginxImport.certFiles', { files: s.certFiles.join(', ') }) }}</span>
           </div>
           <div v-if="s.ignored?.length" class="meta">{{ t('nginxImport.ignored', { names: s.ignored.join(', ') }) }}</div>
+          <div v-if="s.locations?.length" class="locations">
+            <div v-for="(loc, j) in s.locations" :key="j" class="location" :class="{ skipped: loc.skipped }">
+              <span class="location-prefix mono">{{ loc.prefix }}</span>
+              <el-tag v-if="loc.type && !loc.skipped" size="small" effect="plain">{{ typeText(loc.type) }}</el-tag>
+              <span v-if="loc.summary" class="meta mono">{{ loc.summary }}</span>
+              <span v-if="loc.stripPrefix" class="meta">{{ t('nginxImport.stripPrefix') }}</span>
+              <span v-if="loc.skipped" class="warn">{{ t('nginxImport.skipped', { reason: loc.skipReason || '' }) }}</span>
+            </div>
+          </div>
         </div>
       </div>
       <div class="enable-row">
@@ -80,6 +94,23 @@ interface SitePlan {
   ignored?: string[]
   certMissing?: string[]
   certFiles?: string[]
+  locations?: LocationPlan[]
+}
+interface LocationPlan {
+  prefix: string
+  type?: string
+  summary?: string
+  stripPrefix?: boolean
+  targets?: string[]
+  root?: string
+  text?: string
+  contentType?: string
+  statusCode?: number
+  rules?: number
+  rewrites?: number
+  warnings?: string[]
+  skipped?: boolean
+  skipReason?: string
 }
 interface ListenerPlan {
   port: number
@@ -99,7 +130,8 @@ interface Report {
 }
 
 // 示例配置是 nginx 语法，不随界面语言翻译
-const PLACEHOLDER = 'server {\n    listen 443 ssl;\n    server_name app.example.com;\n    location / { proxy_pass http://127.0.0.1:8080; }\n}'
+const PLACEHOLDER = `location /api/ { proxy_pass http://127.0.0.1:8080; }
+# or paste a full server block / nginx -T output`
 
 const { t } = useI18n()
 const { isMobile } = useFormLayout()
@@ -163,6 +195,20 @@ defineExpose({ open })
 .intro {
   margin: 0 0 8px;
 }
+.snippet {
+  margin: 0 0 6px;
+}
+.full-help {
+  margin: 0 0 10px;
+}
+.full-help summary {
+  cursor: pointer;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.full-help[open] summary {
+  margin-bottom: 6px;
+}
 .cmd {
   margin: 0 0 10px;
   padding: 6px 10px;
@@ -192,6 +238,25 @@ defineExpose({ open })
 }
 .global-warn {
   margin-bottom: 8px;
+}
+.locations {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--el-border-color-lighter);
+}
+.location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.location-prefix {
+  color: var(--el-text-color-primary);
+}
+.location.skipped {
+  color: var(--el-text-color-secondary);
 }
 .listener {
   border: 1px solid var(--g-border);

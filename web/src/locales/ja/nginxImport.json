@@ -1,8 +1,10 @@
 {
   "title": "nginx 設定をインポート",
   "intro": "server ブロックを貼り付けるか、nginx のホストで下のコマンドを実行して出力全体を貼り付けてください（include されたファイルも含まれます）。インポート前に変換結果を確認でき、既存のドメインはスキップされます。",
+  "snippetIntro": "単一の location、server ブロック、nginx -T の出力を直接貼り付けできます。location 単体は既定の 80 番ポートサイトとして解析されます。",
   "npmIntro": "Nginx Proxy Manager：NPM のホストで下のコマンドを実行し（NPM のコンテナー名に置き換え）、出力全体を貼り付けてください。",
   "npmCommand": "docker exec <NPM コンテナー名> nginx -T",
+  "fullHelpSummary": "完全な設定と Nginx Proxy Manager",
   "readFile": "ファイルから読み込む",
   "preview": "プレビュー",
   "import": "{count} 件のサイトをインポート",
@@ -18,6 +20,7 @@
   "typeRedirect": "リダイレクト",
   "typeText": "固定テキスト",
   "typeClose": "接続を切断",
+  "stripPrefix": "プレフィックスを除去",
   "skipped": "インポートしません：{reason}",
   "certMissing": "これらのドメインに対応する証明書がまだありません：{domains}",
   "certFiles": "（nginx は {files} を使用。証明書ページでファイルパスから追加できます）",

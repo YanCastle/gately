@@ -1,8 +1,10 @@
 {
   "title": "nginx 설정 가져오기",
   "intro": "server 블록을 붙여넣거나, nginx 호스트에서 아래 명령을 실행해 전체 출력을 붙여넣으세요(include된 파일도 포함됩니다). 가져오기 전에 변환 결과를 미리 볼 수 있으며 이미 있는 도메인은 건너뜁니다.",
+  "snippetIntro": "단일 location, server 블록 또는 nginx -T 출력을 직접 붙여넣을 수 있습니다. 독립 location은 기본 80 포트 사이트로 분석됩니다.",
   "npmIntro": "Nginx Proxy Manager: NPM 호스트에서 아래 명령을 실행하고(NPM 컨테이너 이름으로 바꾸세요) 전체 출력을 붙여넣으세요.",
   "npmCommand": "docker exec <NPM 컨테이너 이름> nginx -T",
+  "fullHelpSummary": "전체 설정 및 Nginx Proxy Manager",
   "readFile": "파일에서 읽기",
   "preview": "미리 보기",
   "import": "사이트 {count}개 가져오기",
@@ -18,6 +20,7 @@
   "typeRedirect": "리디렉션",
   "typeText": "고정 텍스트",
   "typeClose": "연결 끊기",
+  "stripPrefix": "접두사 제거",
   "skipped": "가져오지 않음: {reason}",
   "certMissing": "이 도메인을 포함하는 인증서가 아직 없습니다: {domains}",
   "certFiles": " (nginx는 {files} 사용, 인증서 페이지에서 파일 경로로 추가할 수 있습니다)",

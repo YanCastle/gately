@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -68,6 +69,8 @@ type NginxSitePlan struct {
 	// Summary 为后端、根目录或跳转目标的简述
 	Summary string `json:"summary,omitempty"`
 	Source  string `json:"source"`
+	// Locations 为预览中将要生成的分路径规则，让粘贴片段的解析结果可直接核对。
+	Locations []NginxLocationPlan `json:"locations,omitempty"`
 	// Default 表示作为监听的默认站点（default_server 或 server_name _）
 	Default bool `json:"default,omitempty"`
 	// Skipped 非空表示该站点不会导入，内容为原因
@@ -87,6 +90,24 @@ type nginxSiteDraft struct {
 	plainRedirect bool
 	// npmExploits 为该站点开启了 NPM 的 Block Common Exploits
 	npmExploits bool
+}
+
+// NginxLocationPlan 是导入预览中一条分路径配置的摘要。
+type NginxLocationPlan struct {
+	Prefix      string   `json:"prefix"`
+	Type        string   `json:"type,omitempty"`
+	Summary     string   `json:"summary,omitempty"`
+	StripPrefix bool     `json:"stripPrefix,omitempty"`
+	Targets     []string `json:"targets,omitempty"`
+	Root        string   `json:"root,omitempty"`
+	Text        string   `json:"text,omitempty"`
+	ContentType string   `json:"contentType,omitempty"`
+	StatusCode  int      `json:"statusCode,omitempty"`
+	Rules       int      `json:"rules,omitempty"`
+	Rewrites    int      `json:"rewrites,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
+	Skipped     bool     `json:"skipped,omitempty"`
+	SkipReason  string   `json:"skipReason,omitempty"`
 }
 
 // nginxListen 是一条 listen 指令解析后的结果。
@@ -153,9 +174,15 @@ func ignoredSilently(name string) bool {
 
 var reNginxVar = regexp.MustCompile(`\$\{?[A-Za-z_][A-Za-z0-9_]*\}?`)
 
+// bareFragmentServerArg 是 importNginx 给自动包裹的默认 server 加的内部标记，避免误伤用户 server 块。
+const bareFragmentServerArg = "__gately_bare_fragment__"
+
 // importNginx 把 nginx 配置转换为导入计划；existing 为当前的监听配置，用于合并到相同端口并跳过已存在的域名。
 func importNginx(text string, existing []Listener, certs CertSource) (*NginxImportReport, error) {
-	root, warns, err := parseNginx(text)
+	// 粘贴单个 location 或几条指令（没有 server 块）时，按常见写法包一层默认 server：
+	// 监听 80、无域名，作为默认站点导入，让“直接粘贴片段生成 UI 配置”不必先手动补 server{}。
+	parsedText, wrapped := wrapNginxFragment(text)
+	root, warns, err := parseNginx(parsedText)
 	if err != nil {
 		return nil, fmt.Errorf("解析 nginx 配置失败: %w", err)
 	}
@@ -195,6 +222,16 @@ func importNginx(text string, existing []Listener, certs CertSource) (*NginxImpo
 		}
 	}
 	walk(root, "")
+	if wrapped {
+		// parseNginx 已经解析出自动包裹的 server，直接用它并加内部标记；
+		// 这个标记不会出现在用户配置中，只用于把单个 location 提升为站点主配置。
+		for _, srv := range root {
+			if srv.Name == "server" && srv.isBlock() {
+				srv.Args = []string{bareFragmentServerArg}
+			}
+		}
+		servers = root
+	}
 	if len(servers) == 0 && npm {
 		return nil, errors.New("没有找到 Nginx Proxy Manager 的站点。请在 NPM 容器中执行 nginx -T 后粘贴完整输出")
 	}
@@ -340,6 +377,58 @@ func importNginx(text string, existing []Listener, certs CertSource) (*NginxImpo
 // siteConfigured 判断站点是否已填写了实际内容（停用的默认站点也算已配置，避免覆盖）。
 func siteConfigured(s *Site) bool {
 	return len(s.Targets) > 0 || s.RedirectTo != "" || s.Root != "" || s.Text != ""
+}
+
+// wrapNginxFragment 判断粘贴内容是否为没有 server 块的 nginx 片段，并包裹成 server 块内容。
+// 完整配置（含 server/http/upstream 块）与 NPM 的 nginx -T 输出保持原样；只有零散 location/指令片段才包裹。
+func wrapNginxFragment(text string) (string, bool) {
+	// 用同一套 tokenizer 识别顶层块，避免被引号或正则中的 { } ; 误导。
+	toks, err := tokenizeNginx(strings.ReplaceAll(text, "\r\n", "\n"), 1)
+	if err != nil || len(toks) == 0 {
+		return text, false
+	}
+	hasServer := false
+	for _, t := range toks {
+		if t.typ == "word" && t.text == "server" {
+			hasServer = true
+			break
+		}
+	}
+	if hasServer {
+		return text, false
+	}
+	// 完整 nginx -T 输出里有 http/events/upstream 等块，交给原有逻辑处理（include、map、stream 等）。
+	for _, t := range toks {
+		if t.typ != "word" {
+			continue
+		}
+		switch t.text {
+		case "http", "events", "upstream", "stream", "map":
+			return text, false
+		}
+	}
+	// 以 # configuration file 标记开头的分段也属于完整输出（例如只有 include 的片段文件），不包裹。
+	if strings.Contains(text, nginxFileMarker) || isNPMConfig(text) {
+		return text, false
+	}
+	// 顶层必须有能产生站点配置的指令：location、return、rewrite、root、alias、proxy_pass 等。
+	usable := false
+	for _, t := range toks {
+		if t.typ != "word" {
+			continue
+		}
+		switch t.text {
+		case "location", "return", "rewrite", "root", "alias", "proxy_pass", "try_files", "default_type", "add_header", "set", "index":
+			usable = true
+		}
+		if usable {
+			break
+		}
+	}
+	if !usable {
+		return text, false
+	}
+	return "server {\n" + text + "\n}\n", true
 }
 
 // isStreamServer 判断 server 块是否为 stream 上下文的 TCP/UDP 转发（nginx -T 中 include 的文件无法得知所在上下文）。
@@ -560,6 +649,7 @@ func convertNginxServer(srv *ngDirective, l nginxListen, upstreams map[string]*n
 		}
 	}
 	pl.Ignored = conv.ignoredList()
+	pl.Locations = nginxLocationPlans(&site, pl.Warnings)
 	return nginxSiteDraft{plan: pl, site: site, npmExploits: conv.npmExploits}
 }
 
@@ -662,6 +752,19 @@ func locationMatch(d *ngDirective) (mod, path string) {
 func (c *nginxConverter) convert(srv *ngDirective) {
 	var rootLoc *ngDirective
 	var others []*ngDirective
+	// 只粘贴了一个非根路径 location（没有 server 块、外层为自动包裹的默认 server）时，
+	// 把它当作站点的主内容，而不是没有站点后端的分路径规则。
+	promoteSingleLocation := false
+	if srv.arg(0) == bareFragmentServerArg && len(srv.Block) == 1 {
+		if d := srv.Block[0]; d.Name == "location" && d.isBlock() {
+			if mod, p := locationMatch(d); p != "/" || mod != "" {
+				promoteSingleLocation = true
+				cloned := *d
+				cloned.Args = []string{"", p}
+				srv.Block = []*ngDirective{&cloned}
+			}
+		}
+	}
 	for _, d := range srv.Block {
 		// NPM 的片段（强制 HTTPS、缓存静态资源、拦截常见攻击、ACME 验证路径）整体对应 Gately 的设置，不逐条转换
 		if c.npm {
@@ -674,7 +777,7 @@ func (c *nginxConverter) convert(srv *ngDirective) {
 			continue
 		}
 		mod, p := locationMatch(d)
-		if p == "/" && (mod == "" || mod == "^~") {
+		if promoteSingleLocation || p == "/" && (mod == "" || mod == "^~") {
 			rootLoc = d
 			continue
 		}
@@ -1478,7 +1581,11 @@ func (c *nginxConverter) convertLocation(d *ngDirective) {
 	// 跳转或固定内容
 	for _, x := range d.Block {
 		if x.Name == "return" {
-			code, _ := strconv.Atoi(x.arg(0))
+			code, err := strconv.Atoi(x.arg(0))
+			if err != nil {
+				c.warn("location %s 的 return %s 不是数字状态码，未导入", p, x.arg(0))
+				break
+			}
 			switch {
 			case code >= 300 && code < 400 && len(x.Args) >= 2:
 				if to, keep, ok := c.redirectTarget(x.arg(1), d.Block); ok {
@@ -1500,6 +1607,50 @@ func (c *nginxConverter) convertLocation(d *ngDirective) {
 					s.Rules = append(s.Rules, PathRule{Prefix: prefix, IPMode: IPModeWhitelist})
 					c.warn("location %s 返回 %d，已转换为禁止所有 IP 访问该路径", p, code)
 				}
+				handled = true
+			case code == 200 || code >= 400 && code < 500:
+				if len(x.Args) < 2 {
+					break
+				}
+				contentType := ""
+				for _, y := range d.Block {
+					if y.Name == "default_type" {
+						contentType = y.arg(0)
+					}
+				}
+				text := x.arg(1)
+				if reNginxVar.MatchString(text) {
+					c.warn("location %s 的固定内容含 nginx 变量，未替换", p)
+				}
+				loc := Location{Prefix: p, Type: LocationText, Text: text, StatusCode: code, ContentType: contentType}
+				s.Locations = append(s.Locations, loc)
+				handled = true
+			}
+		}
+		if x.Name == "rewrite" && len(x.Args) >= 2 {
+			flag := ""
+			if len(x.Args) >= 3 {
+				flag = x.arg(2)
+			}
+			to := x.arg(1)
+			if !strings.HasPrefix(to, "/") || strings.Contains(to, "://") {
+				c.warn("location %s 的 rewrite %s 未导入", p, strings.Join(x.Args, " "))
+			} else {
+				rw := Rewrite{Pattern: x.arg(0), To: to}
+				switch flag {
+				case "", "last", "break":
+				case "redirect":
+					rw.Redirect, rw.Code = true, 302
+				case "permanent":
+					rw.Redirect, rw.Code = true, 301
+				default:
+					c.warn("location %s 的 rewrite %s 未导入", p, strings.Join(x.Args, " "))
+					break
+				}
+				if reNginxVar.MatchString(to) {
+					c.warn("location %s 的 rewrite 目标含 nginx 变量，未替换", p)
+				}
+				s.Rewrites = append(s.Rewrites, rw)
 				handled = true
 			}
 		}
@@ -1564,18 +1715,112 @@ func (c *nginxConverter) convertLocation(d *ngDirective) {
 		}
 		handled = true
 	}
-	for _, x := range d.Block {
-		switch x.Name {
-		case "root", "alias", "try_files", "autoindex":
-			if pass == nil {
-				c.warn("location %s 的静态目录未导入，可在站点中手动添加静态分路径规则", p)
-				return
+	if pass == nil {
+		for _, x := range d.Block {
+			switch x.Name {
+			case "root", "alias", "try_files", "autoindex", "error_page":
+				root := ""
+				for _, y := range d.Block {
+					if y.Name == "root" || y.Name == "alias" {
+						root = y.arg(0)
+					}
+				}
+				if root == "" || reNginxVar.MatchString(root) {
+					c.warn("location %s 的静态目录未导入", p)
+					return
+				}
+				loc := Location{Prefix: p, Type: LocationStatic, Root: strings.TrimRight(root, "/")}
+				if loc.Root == "" {
+					loc.Root = "/"
+				}
+				if x.Name == "alias" {
+					loc.StripPrefix = true
+				}
+				for _, y := range d.Block {
+					switch y.Name {
+					case "autoindex":
+						loc.ListDir = y.arg(0) == "on"
+					case "try_files":
+						args := strings.Join(y.Args, " ")
+						last := ""
+						if len(y.Args) > 0 {
+							last = y.Args[len(y.Args)-1]
+						}
+						switch {
+						case strings.Contains(args, "$uri.html"):
+							loc.CleanURLs = true
+						case last == "/index.html":
+							loc.SPAFallback = true
+						}
+					case "error_page":
+						if len(y.Args) >= 2 && slices.Contains(y.Args[:len(y.Args)-1], "404") {
+							loc.NotFoundPage = strings.TrimPrefix(y.Args[len(y.Args)-1], "/")
+						}
+					}
+				}
+				s.Locations = append(s.Locations, loc)
+				handled = true
+				goto staticDone
 			}
 		}
+	staticDone:
 	}
 	if !handled {
 		c.warn("location %s 没有可转换的内容，未导入", p)
 	}
+}
+
+// nginxLocationPlans 把已转换的站点配置整理成预览用的分路径摘要。
+func nginxLocationPlans(site *Site, warnings []string) []NginxLocationPlan {
+	prefixWarn := map[string][]string{}
+	for _, w := range warnings {
+		if i := strings.Index(w, "location "); i >= 0 {
+			rest := strings.TrimPrefix(w[i+len("location "):], "=")
+			rest = strings.TrimSpace(rest)
+			if j := strings.IndexAny(rest, " 的"); j > 0 {
+				prefixWarn[rest[:j]] = append(prefixWarn[rest[:j]], w)
+			}
+		}
+	}
+	var plans []NginxLocationPlan
+	for _, loc := range site.Locations {
+		p := NginxLocationPlan{Prefix: loc.Prefix, Type: loc.Type, StripPrefix: loc.StripPrefix, Targets: append([]string(nil), loc.Targets...), Root: loc.Root, Text: loc.Text, ContentType: loc.ContentType, StatusCode: loc.StatusCode, Warnings: append([]string(nil), prefixWarn[loc.Prefix]...)}
+		switch loc.Type {
+		case "", LocationProxy:
+			p.Type = LocationProxy
+			p.Summary = strings.Join(loc.Targets, ", ")
+			if p.Summary == "" {
+				p.Summary = "沿用站点后端"
+			}
+		case LocationStatic:
+			p.Summary = loc.Root
+		case LocationText:
+			p.Summary = fmt.Sprintf("%d %s", loc.StatusCode, truncate(loc.Text, 32))
+		}
+		for _, rw := range site.Rewrites {
+			if strings.Contains(rw.Pattern, regexp.QuoteMeta(loc.Prefix)) {
+				p.Rewrites++
+			}
+		}
+		for _, rule := range site.Rules {
+			if rule.Prefix == loc.Prefix {
+				p.Rules++
+			}
+		}
+		plans = append(plans, p)
+	}
+	seen := map[string]bool{}
+	for _, p := range plans {
+		seen[p.Prefix] = true
+	}
+	for prefix, ws := range prefixWarn {
+		if seen[prefix] {
+			continue
+		}
+		plans = append(plans, NginxLocationPlan{Prefix: prefix, Skipped: true, SkipReason: ws[0], Warnings: ws})
+	}
+	sort.Slice(plans, func(i, j int) bool { return plans[i].Prefix < plans[j].Prefix })
+	return plans
 }
 
 // handleImportNginx 预览或导入 nginx 配置。

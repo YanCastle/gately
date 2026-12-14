@@ -483,3 +483,159 @@ server {
 		t.Fatalf("应提示未转换的回退页面: %s", raw)
 	}
 }
+
+func TestImportNginxBareTextFragment(t *testing.T) {
+	rep, err := importNginx(`location = /verify.txt {
+	    default_type text/plain;
+	    return 200 "7f407255927c6707baeeb4977fb71946";
+	}`, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.plans) != 1 || len(rep.plans[0].sites) != 1 {
+		t.Fatalf("want one site, got %+v", rep.Listeners)
+	}
+	p := rep.plans[0].sites[0]
+	if p.site.Type != TypeText || p.site.Text != "7f407255927c6707baeeb4977fb71946" || p.site.ContentType != "text/plain" || p.site.StatusCode != 200 {
+		t.Fatalf("bare text location: %+v", p.site)
+	}
+	if p.plan.Summary == "" {
+		t.Fatal("site summary should show fixed text")
+	}
+}
+
+func TestImportNginxBareStaticFragment(t *testing.T) {
+	rep, err := importNginx(`root /mnt/nfs/web/wx;
+	location / { try_files $uri $uri/ /index.html; }`, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.plans) != 1 || len(rep.plans[0].sites) != 1 {
+		t.Fatalf("want one site, got %+v", rep.Listeners)
+	}
+	p := rep.plans[0].sites[0]
+	if p.site.Type != TypeStatic || p.site.Root != "/mnt/nfs/web/wx" {
+		t.Fatalf("bare static fragment: %+v", p.site)
+	}
+}
+
+func TestImportNginxStaticSublocation(t *testing.T) {
+	rep, err := importNginx(`server {
+	listen 80;
+	server_name wx.in.tsyun.fun www.wx.in.tsyun.fun;
+	root /mnt/nfs/web/wx;
+	location / { try_files $uri $uri/ /index.html; }
+	location /assets/ { alias /mnt/nfs/assets/; autoindex on; }
+	location /files/ { root /mnt/nfs/root; error_page 404 /404.html; }
+	location /dynamic/ { root $dynamic_root; }
+}`, nil, nameCerts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, plan, site := findSite(rep, "wx.in.tsyun.fun")
+	if plan == nil || site.Type != TypeStatic || site.Root != "/mnt/nfs/web/wx" || !site.SPAFallback {
+		t.Fatalf("static site: %+v %+v", plan, site)
+	}
+	if len(plan.Domains) != 2 {
+		t.Fatalf("server_name list: %+v", plan.Domains)
+	}
+	var assets, files *Location
+	for i := range site.Locations {
+		switch site.Locations[i].Prefix {
+		case "/assets/":
+			assets = &site.Locations[i]
+		case "/files/":
+			files = &site.Locations[i]
+		}
+	}
+	if assets == nil || assets.Type != LocationStatic || assets.Root != "/mnt/nfs/assets" || !assets.StripPrefix || !assets.ListDir {
+		t.Fatalf("alias location: %+v", assets)
+	}
+	if files == nil || files.Type != LocationStatic || files.Root != "/mnt/nfs/root" || files.StripPrefix || files.NotFoundPage != "404.html" {
+		t.Fatalf("root location: %+v", files)
+	}
+	if !strings.Contains(strings.Join(plan.Warnings, "\n"), "location /dynamic/ 的静态目录未导入") {
+		t.Fatalf("variable root warning: %v", plan.Warnings)
+	}
+}
+
+func TestImportNginxLocationTextAndRedirects(t *testing.T) {
+	rep, err := importNginx(`server {
+	listen 8080;
+	server_name text.example.com;
+	location / { proxy_pass http://127.0.0.1:8080; }
+	location = /verify.txt { default_type text/plain; return 200 "abcdef"; }
+	location = /health { return 200 $request_id; }
+	location /legacy { return 301 https://new.example.com$request_uri; }
+	location /short { rewrite ^/short/?$ /target/ permanent; }
+}`, nil, nameCerts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, site := findSite(rep, "text.example.com")
+	if site == nil || site.Type != TypeProxy {
+		t.Fatalf("site backend: %+v", site)
+	}
+	var textLoc *Location
+	for i := range site.Locations {
+		if site.Locations[i].Prefix == "/verify.txt" {
+			textLoc = &site.Locations[i]
+		}
+	}
+	if textLoc == nil || textLoc.Type != LocationText || textLoc.Text != "abcdef" || textLoc.ContentType != "text/plain" || textLoc.StatusCode != 200 {
+		t.Fatalf("path text: %+v", textLoc)
+	}
+	warns := strings.Join(rep.Warnings, "\n")
+	for _, p := range rep.plans {
+		for i := range p.sites {
+			warns += "\n" + strings.Join(p.sites[i].plan.Warnings, "\n")
+		}
+	}
+	if !strings.Contains(warns, "location /health 的固定内容含 nginx 变量") {
+		t.Fatalf("dynamic text warning: %s", warns)
+	}
+	if len(site.Rewrites) != 2 {
+		t.Fatalf("redirect rules: %+v", site.Rewrites)
+	}
+}
+
+func TestImportNginxPreviewLocations(t *testing.T) {
+	rep, err := importNginx(`server {
+	listen 8080;
+	server_name api.example.com;
+	location / { proxy_pass http://127.0.0.1:8080; }
+	location /api/ { proxy_pass http://127.0.0.1:8080/; }
+}`, nil, nameCerts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, plan, _ := findSite(rep, "api.example.com")
+	if len(plan.Locations) != 1 {
+		t.Fatalf("preview locations: %+v", plan.Locations)
+	}
+	loc := plan.Locations[0]
+	if loc.Prefix != "/api/" || !loc.StripPrefix || loc.Type != LocationProxy || loc.Summary == "" {
+		t.Fatalf("preview location: %+v", loc)
+	}
+	raw, _ := json.Marshal(rep)
+	if !strings.Contains(string(raw), "stripPrefix") {
+		t.Fatalf("JSON preview: %s", raw)
+	}
+}
+
+func TestImportNginxBareProxyFragment(t *testing.T) {
+	rep, err := importNginx(`location /api/ { proxy_pass http://127.0.0.1:8080; }`, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.plans) != 1 || len(rep.plans[0].sites) != 1 {
+		t.Fatalf("want one site, got %+v", rep.Listeners)
+	}
+	p := rep.plans[0].sites[0]
+	if !p.plan.Default || p.site.Type != TypeProxy || len(p.site.Targets) != 1 || p.site.Targets[0] != "http://127.0.0.1:8080" {
+		t.Fatalf("bare proxy location: %+v %+v", p.plan, p.site)
+	}
+	if len(p.site.Locations) != 0 {
+		t.Fatalf("single fragment should be site-wide: %+v", p.site.Locations)
+	}
+}

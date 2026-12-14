@@ -1,8 +1,10 @@
 {
   "title": "nginx-Konfiguration importieren",
   "intro": "Fügen Sie server-Blöcke ein oder führen Sie den folgenden Befehl auf dem nginx-Host aus und fügen Sie die vollständige Ausgabe ein (sie enthält die per include geladenen Dateien). Vor dem Import sehen Sie eine Vorschau; vorhandene Domains werden übersprungen.",
+  "snippetIntro": "Sie können eine einzelne Location, einen Server-Block oder die Ausgabe von nginx -T einfügen. Einzelne Locations werden als Standard-Site auf Port 80 interpretiert.",
   "npmIntro": "Nginx Proxy Manager: Führen Sie den folgenden Befehl auf dem NPM-Host aus (mit dem Namen des NPM-Containers) und fügen Sie die vollständige Ausgabe ein.",
   "npmCommand": "docker exec <npm-container> nginx -T",
+  "fullHelpSummary": "Vollständige Konfiguration und Nginx Proxy Manager",
   "readFile": "Aus Datei lesen",
   "preview": "Vorschau",
   "import": "{count} Sites importieren",
@@ -18,6 +20,7 @@
   "typeRedirect": "Weiterleitung",
   "typeText": "Fester Text",
   "typeClose": "Verbindung schließen",
+  "stripPrefix": "Präfix entfernen",
   "skipped": "Nicht importiert: {reason}",
   "certMissing": "Noch kein Zertifikat für diese Domains: {domains}",
   "certFiles": " (nginx nutzt {files}; auf der Zertifikatsseite per Dateipfad hinzufügen)",

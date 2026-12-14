@@ -1,8 +1,10 @@
 {
   "title": "匯入 nginx 設定",
   "intro": "貼上 server 區塊，或在 nginx 所在主機執行下面的指令並貼上完整輸出（會包含 include 的檔案）。匯入前會先預覽轉換結果，已存在的網域會略過。",
+  "snippetIntro": "可直接貼上單個 location、server 區塊或 nginx -T 輸出；裸 location 會以預設 80 連接埠站台解析。",
   "npmIntro": "Nginx Proxy Manager：在 NPM 所在主機執行下面的指令（換成 NPM 的容器名稱），貼上完整輸出。",
   "npmCommand": "docker exec <NPM 容器名稱> nginx -T",
+  "fullHelpSummary": "完整設定與 Nginx Proxy Manager",
   "readFile": "從檔案讀取",
   "preview": "預覽",
   "import": "匯入 {count} 個站點",
@@ -18,6 +20,7 @@
   "typeRedirect": "重新導向",
   "typeText": "固定內容",
   "typeClose": "中斷連線",
+  "stripPrefix": "去前綴轉發",
   "skipped": "不匯入：{reason}",
   "certMissing": "還沒有涵蓋這些網域的憑證：{domains}",
   "certFiles": "（nginx 使用 {files}，可在憑證頁依檔案路徑新增）",
