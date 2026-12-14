@@ -35,6 +35,23 @@ func staticMissing(err error) bool {
 	return errors.Is(err, fs.ErrNotExist)
 }
 
+// checkStaticRootDir 在请求文件不存在时确认静态根目录本身可用。
+// 根目录未挂载（如 Docker 未挂载宿主机目录）或不是目录时，打开其下文件同样返回 ENOENT；
+// 这属于部署或配置错误，应返回明确错误并写入日志，而不是静默按 404 处理。
+func checkStaticRootDir(root string) error {
+	info, err := os.Stat(root)
+	if err != nil {
+		if staticMissing(err) {
+			return fmt.Errorf("静态文件根目录 %s 不存在或不是目录（若使用 Docker 请确认已挂载该目录）: %w", root, err)
+		}
+		return fmt.Errorf("静态文件根目录 %s 不可访问: %w", root, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("静态文件根目录 %s 不是目录", root)
+	}
+	return nil
+}
+
 // checkStaticRoot 在保存站点时校验静态文件目录：是 Gately 的配置目录或位于其中时拒绝。
 // 配置目录里有会话签名密钥与各模块的密钥，作为站点目录就等于把它们公开给访客。
 // 包含配置目录的目录可以使用，配置目录这棵子树由 guardedFS 屏蔽。
@@ -233,6 +250,10 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 		return st, nil
 	}
 	notFound := func(w http.ResponseWriter, r *http.Request, encs []string) {
+		if rootErr := checkStaticRootDir(s.Root); rootErr != nil {
+			staticFail(w, r, rootErr)
+			return
+		}
 		// 单页应用：GET/HEAD 且地址不是静态资源（深链，包括 /u/john.doe、/v1.2 这类带点的前端路由）时
 		// 内部回退到根目录的 index.html，以 200 返回；缺失的静态资源（如 /app.js）仍按 404 处理，避免脚本请求拿到 HTML
 		if s.SPAFallback && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !isStaticAssetPath(cleanReqPath(r.URL.Path)) {

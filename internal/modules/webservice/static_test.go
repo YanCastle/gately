@@ -267,6 +267,52 @@ func TestStaticProtectedRootAccessLog(t *testing.T) {
 	}
 }
 
+// 根目录本身不存在或不是目录（常见于 Docker 未挂载目录）时，不能静默返回 404，应返回 502 并在日志中说明原因；
+// 根目录存在而文件不存在时才是正常 404。
+func TestStaticMissingRootAccessLog(t *testing.T) {
+	notDir := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		root    string
+		spa     bool
+		wantErr string
+	}{
+		{name: "missing", root: filepath.Join(t.TempDir(), "not-mounted"), wantErr: "不存在"},
+		{name: "missing-spa", root: filepath.Join(t.TempDir(), "not-mounted"), spa: true, wantErr: "不存在"},
+		{name: "not-dir", root: notDir, wantErr: "不是目录"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := logbuf.New(50, log.New(io.Discard, "", 0))
+			site := Site{
+				Name: "wx", Enable: true, Domains: []string{"wx.test"}, Type: TypeStatic,
+				Root: tc.root, AccessLog: true, SPAFallback: tc.spa,
+			}
+			h, err := newSiteHandler(site, logs.Logger("webservice"), newAuthenticator("secret"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://wx.test/8928229918.txt", nil))
+			if rec.Code != http.StatusBadGateway {
+				t.Fatalf("根目录不可用应返回 502: got %d; body=%q", rec.Code, rec.Body.String())
+			}
+			entries := logs.Query(0, 0, 0, nil)
+			var access *logbuf.Entry
+			for i := range entries {
+				if entries[i].Fields[logbuf.FieldStatus] != "" {
+					access = &entries[i]
+				}
+			}
+			if access == nil || !strings.Contains(access.Fields[logbuf.FieldError], "静态文件根目录") || !strings.Contains(access.Fields[logbuf.FieldError], tc.wantErr) {
+				t.Fatalf("访问日志应说明根目录问题: %+v", access)
+			}
+		})
+	}
+}
+
 type onceResp struct {
 	code int
 	body string

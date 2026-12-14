@@ -219,6 +219,7 @@ func (h *siteHandler) newStaticLocation(loc Location) http.Handler {
 			h.log.Warnf("站点 %s 的分路径 %s 静态文件目录 %q 需为绝对路径，已停止提供文件", siteLabel(h.site), loc.Prefix, loc.Root)
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.logStaticError(w, r, fmt.Errorf("分路径 %s 的静态文件目录 %q 需为绝对路径", loc.Prefix, loc.Root))
 			writeErrorPage(h.errPage, w, r, http.StatusForbidden, "站点目录不可用", "站点的文件目录设置有误，请联系站点管理员。")
 		})
 	}
