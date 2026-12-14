@@ -2,6 +2,7 @@ package webservice
 
 import (
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -22,6 +23,26 @@ import (
 	"github.com/wangwanjie/gately/internal/httpcompress"
 	"github.com/wangwanjie/gately/internal/logbuf"
 )
+
+// staticAccessDenied 判断打开文件的错误是否应直接返回 403。Windows 上权限不足与文件不存在可能
+// 使用相同的 syscall 错误码，只有 os.ErrPermission 能可靠区分；短路判断放在 NotExist 之前。
+func staticAccessDenied(err error) bool {
+	return errors.Is(err, os.ErrPermission)
+}
+
+// staticMissing 判断静态文件系统返回的错误是否就是“不存在”。
+func staticMissing(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// staticStatusCode 把底层文件系统的权限错误映射为 403；NFS 的 ESTALE、EIO 等映射为 502，
+// 避免再把这些错误静默转成 404。
+func staticStatusCode(err error) int {
+	if staticAccessDenied(err) {
+		return http.StatusForbidden
+	}
+	return http.StatusBadGateway
+}
 
 // checkStaticRoot 在保存站点时校验静态文件目录：是 Gately 的配置目录或位于其中时拒绝。
 // 配置目录里有会话签名密钥与各模块的密钥，作为站点目录就等于把它们公开给访客。
@@ -51,7 +72,12 @@ func (g guardedFS) Open(name string) (http.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st, err := f.Stat(); err == nil && st.IsDir() {
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if st.IsDir() {
 		return &guardedDir{File: f, dir: p, g: g.g}, nil
 	}
 	return f, nil
@@ -76,10 +102,51 @@ func (d *guardedDir) Readdir(n int) ([]fs.FileInfo, error) {
 	}
 }
 
+// staticFileServerFS 只把 NotExist 原样交给 http.FileServer；权限与 NFS 错误透传给调用方处理，
+// 避免 FileServer 把所有打开失败都静默转成 404。
+type staticFileServerFS struct{ fs http.FileSystem }
+
+func (f *staticFileServerFS) Open(name string) (http.File, error) {
+	file, err := f.fs.Open(name)
+	if err != nil && !staticMissing(err) {
+		return nil, err
+	}
+	if err != nil || file == nil {
+		return file, err
+	}
+	return &staticFileServerFile{File: file}, nil
+}
+
+// staticFileServerFile 把 Stat 的非 NotExist 错误透传；errors 为 NotExist 时仍让 FileServer 返回 404。
+type staticFileServerFile struct{ http.File }
+
+func (f *staticFileServerFile) Stat() (fs.FileInfo, error) {
+	info, err := f.File.Stat()
+	if err != nil && !staticMissing(err) {
+		return nil, err
+	}
+	return info, err
+}
+
 // newStatic 创建静态文件处理器。
 // CleanURLs 时依次尝试 路径、路径.html、路径/index.html（相当于 nginx 的 try_files $uri $uri.html $uri/index.html，
 // 适用于 VitePress、Astro 等生成“无扩展名地址”的站点）；NotFoundPage 为文件不存在时以 404 返回的页面。
 func (h *siteHandler) newStatic(s Site) http.Handler {
+	return h.newStaticWithFS(s, func(root string) http.FileSystem { return http.Dir(root) })
+}
+
+// newStaticWithFS 允许测试替换站点根目录的文件系统；生产路径始终使用 http.Dir。
+func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSystem) http.Handler {
+	staticFail := func(w http.ResponseWriter, r *http.Request, err error) {
+		if staticAccessDenied(err) {
+			writeErrorPage(h.errPage, w, r, http.StatusForbidden, "无法读取文件", "站点目录中的文件没有读取权限，请联系站点管理员检查挂载与权限设置。")
+			return
+		}
+		if h.log != nil {
+			h.log.Warnf("站点 %s 读取 %s 失败: %v", siteLabel(s), r.URL.Path, err)
+		}
+		writeErrorPage(h.errPage, w, r, http.StatusBadGateway, "静态文件读取失败", "站点目录暂时无法读取，请稍后重试或联系站点管理员。")
+	}
 	// 保存时已由 checkStaticRoot 拒绝；这里兜住升级前保存的站点：不提供任何文件，并在日志中提示修改
 	if checkStaticRoot(s.Root) != nil {
 		if h.log != nil {
@@ -89,52 +156,65 @@ func (h *siteHandler) newStatic(s Site) http.Handler {
 			writeErrorPage(h.errPage, w, r, http.StatusForbidden, "站点目录不可用", "站点的文件目录设置有误，请联系站点管理员。")
 		})
 	}
-	var root http.FileSystem = http.Dir(s.Root)
+	var root http.FileSystem = fsForRoot(s.Root)
 	if g := fsperm.NewGuard(s.Root); g != nil {
 		root = guardedFS{fs: root, dir: s.Root, g: g}
 		if h.log != nil {
 			h.log.Infof("站点 %s 的静态文件目录 %s 包含 Gately 的配置目录，配置目录已自动隐藏，其余文件照常提供", siteLabel(s), s.Root)
 		}
 	}
-	fs := http.FileServer(root)
+	fs := http.FileServer(&staticFileServerFS{fs: root})
 	// 预压缩缓存：站点开启压缩时，把 .br / .gz 生成在原文件同目录，源文件更新后按修改时间重新生成。
 	// 站点目录不可写时生成失败，请求回退到实时压缩。
 	var pc *staticPrecompressor
 	if s.Compress {
 		pc = newStaticPrecompressor(s.Root, h.log)
 	}
-	// exists 判断 name 是否为存在的普通文件
-	exists := func(name string) bool {
+	// statFile 打开并获取 name 的文件信息；不存在返回 (nil, nil)。
+	// 权限与 NFS 错误仅在实际需要该路径的信息时才影响请求，避免与请求无关的探测失败把页面误报为 5xx。
+	statFile := func(name string) (os.FileInfo, error) {
 		f, err := root.Open(name)
 		if err != nil {
-			return false
+			if staticMissing(err) {
+				return nil, nil
+			}
+			return nil, err
 		}
 		defer f.Close()
 		st, err := f.Stat()
-		return err == nil && !st.IsDir()
-	}
-	dirExists := func(name string) bool {
-		f, err := root.Open(name)
 		if err != nil {
-			return false
+			if staticMissing(err) {
+				return nil, nil
+			}
+			return nil, err
 		}
-		defer f.Close()
-		st, err := f.Stat()
-		return err == nil && st.IsDir()
+		return st, nil
 	}
 	notFound := func(w http.ResponseWriter, r *http.Request, encs []string) {
 		// 单页应用：GET/HEAD 且地址不是静态资源（深链，包括 /u/john.doe、/v1.2 这类带点的前端路由）时
 		// 内部回退到根目录的 index.html，以 200 返回；缺失的静态资源（如 /app.js）仍按 404 处理，避免脚本请求拿到 HTML
-		if s.SPAFallback && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !isStaticAssetPath(cleanReqPath(r.URL.Path)) && exists("/index.html") {
-			// 站点自定义了 Cache-Control 时尊重站点的设置
-			if w.Header().Get("Cache-Control") == "" {
-				w.Header().Set("Cache-Control", "no-cache")
+		if s.SPAFallback && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !isStaticAssetPath(cleanReqPath(r.URL.Path)) {
+			idxInfo, idxErr := statFile("/index.html")
+			if idxErr != nil {
+				staticFail(w, r, idxErr)
+				return
 			}
-			serveStaticFile(w, r, root, "/index.html", pc, encs)
-			return
+			if idxInfo != nil && !idxInfo.IsDir() {
+				// 站点自定义了 Cache-Control 时尊重站点的设置
+				if w.Header().Get("Cache-Control") == "" {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				serveStaticFile(w, r, root, "/index.html", pc, encs)
+				return
+			}
 		}
 		if s.NotFoundPage != "" {
-			if f, err := root.Open(path.Clean("/" + s.NotFoundPage)); err == nil {
+			if f, err := root.Open(path.Clean("/" + s.NotFoundPage)); err != nil {
+				if !staticMissing(err) {
+					staticFail(w, r, err)
+					return
+				}
+			} else {
 				defer f.Close()
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusNotFound)
@@ -157,33 +237,50 @@ func (h *siteHandler) newStatic(s Site) http.Handler {
 			encs = httpcompress.Encodings(r.Header.Get("Accept-Encoding"))
 		}
 		p := cleanReqPath(r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, "/") {
-			// 目录请求：有 index.html 时优先返回它的预压缩版本，否则由 FileServer 返回；没有时只在允许目录列表时列出
-			if idx := path.Join(p, "index.html"); exists(idx) {
-				if pc.serve(w, r, root, idx, encs) {
-					return
-				}
-				fs.ServeHTTP(w, r)
+		info, err := statFile(p)
+		if err != nil {
+			staticFail(w, r, err)
+			return
+		}
+		serve := func(name string) {
+			if pc.serve(w, r, root, name, encs) {
 				return
 			}
-			if s.ListDir && dirExists(p) {
-				fs.ServeHTTP(w, r)
+			fs.ServeHTTP(w, r)
+		}
+		if strings.HasSuffix(r.URL.Path, "/") {
+			// 目录请求：有 index.html 时优先返回它的预压缩版本，否则由 FileServer 返回；没有时只在允许目录列表时列出
+			if idx := path.Join(p, "index.html"); info == nil || info.IsDir() {
+				idxInfo, err := statFile(idx)
+				if err != nil {
+					staticFail(w, r, err)
+					return
+				}
+				if idxInfo != nil && !idxInfo.IsDir() {
+					serve(idx)
+					return
+				}
+			}
+			if s.ListDir && info != nil && info.IsDir() {
+				serve(p)
 				return
 			}
 			notFound(w, r, encs)
 			return
 		}
-		if exists(p) {
-			if pc.serve(w, r, root, p, encs) {
-				return
-			}
-			fs.ServeHTTP(w, r)
+		if info != nil && !info.IsDir() {
+			serve(p)
 			return
 		}
 		if s.CleanURLs {
 			// 改写为实际文件直接输出；不经 FileServer 的目录处理，避免 /guide 被 301 到 /guide/
 			for _, candidate := range []string{p + ".html", path.Join(p, "index.html")} {
-				if exists(candidate) {
+				candidateInfo, err := statFile(candidate)
+				if err != nil {
+					staticFail(w, r, err)
+					return
+				}
+				if candidateInfo != nil && !candidateInfo.IsDir() {
 					r2 := r.Clone(r.Context())
 					r2.URL.Path = candidate
 					serveStaticFile(w, r2, root, candidate, pc, encs)
@@ -191,9 +288,9 @@ func (h *siteHandler) newStatic(s Site) http.Handler {
 				}
 			}
 		}
-		if dirExists(p) {
+		if info != nil && info.IsDir() {
 			// 不带斜杠的目录：交给 FileServer 跳转到带斜杠的地址
-			fs.ServeHTTP(w, r)
+			serve(p)
 			return
 		}
 		notFound(w, r, encs)
@@ -202,6 +299,30 @@ func (h *siteHandler) newStatic(s Site) http.Handler {
 
 // precompressedSuffix 为预压缩文件的扩展名。
 var precompressedSuffix = map[string]string{"br": ".br", "gzip": ".gz"}
+
+// serveFile 输出 root 下的文件，支持 Range 与条件请求。
+func serveFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string) {
+	f, err := root.Open(name)
+	if err != nil {
+		if !staticMissing(err) {
+			http.Error(w, err.Error(), staticStatusCode(err))
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		if !staticMissing(err) {
+			http.Error(w, err.Error(), staticStatusCode(err))
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeContent(w, r, st.Name(), st.ModTime(), f)
+}
 
 // 预压缩缓存的下限与上限：小文件不值得压缩，超大文件不缓存（首次请求的等待与磁盘占用都不划算），
 // 交给实时压缩层按流式处理。下限与实时压缩层一致，低于它的文件两种方式都不压缩。
@@ -473,22 +594,6 @@ func addVary(h http.Header, value string) {
 		}
 	}
 	h.Add("Vary", value)
-}
-
-// serveFile 输出 root 下的文件，支持 Range 与条件请求。
-func serveFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string) {
-	f, err := root.Open(name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeContent(w, r, st.Name(), st.ModTime(), f)
 }
 
 // staticAssetExts 为单页应用回退时按 404 处理的静态资源扩展名（小写，不含点）。
