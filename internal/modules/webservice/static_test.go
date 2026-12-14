@@ -10,11 +10,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/wangwanjie/gately/internal/fsperm"
 	"github.com/wangwanjie/gately/internal/fsperm/fspermtest"
+	"github.com/wangwanjie/gately/internal/httpcompress"
 	"github.com/wangwanjie/gately/internal/logbuf"
 )
 
@@ -118,6 +121,149 @@ func TestStaticFileServerPreservesNonNotExistErrors(t *testing.T) {
 				t.Fatalf("FileServer 不应吞掉底层错误: got %d, want %d; body=%q", rec.Code, tc.want, rec.Body.String())
 			}
 		})
+	}
+}
+
+type staticLogTestFS struct {
+	estale  error
+	perm    error
+	readdir error
+}
+
+func (f staticLogTestFS) Open(name string) (http.File, error) {
+	switch name {
+	case "/estale.txt":
+		return nil, f.estale
+	case "/denied.txt":
+		return nil, f.perm
+	case "/":
+		return &staticLogTestDir{readdirErr: f.readdir}, nil
+	default:
+		return nil, fs.ErrNotExist
+	}
+}
+
+type staticLogTestDir struct {
+	readdirErr error
+}
+
+func (d *staticLogTestDir) Close() error                   { return nil }
+func (d *staticLogTestDir) Read([]byte) (int, error)       { return 0, io.EOF }
+func (d *staticLogTestDir) Seek(int64, int) (int64, error) { return 0, nil }
+func (d *staticLogTestDir) Readdir(int) ([]fs.FileInfo, error) {
+	return nil, d.readdirErr
+}
+func (d *staticLogTestDir) Stat() (fs.FileInfo, error) { return staticLogDirInfo{}, nil }
+
+type staticLogDirInfo struct{}
+
+func (staticLogDirInfo) Name() string       { return "wx" }
+func (staticLogDirInfo) Size() int64        { return 0 }
+func (staticLogDirInfo) Mode() fs.FileMode  { return fs.ModeDir | 0o755 }
+func (staticLogDirInfo) ModTime() time.Time { return time.Time{} }
+func (staticLogDirInfo) IsDir() bool        { return true }
+func (staticLogDirInfo) Sys() any           { return nil }
+
+// 静态文件底层读取失败时，访问日志必须带明确 error 字段，同时输出带请求上下文的告警日志，
+// 且不把服务器真实路径回显给访客；目录列表 Readdir 失败与正常 404 也分别验证。
+func TestStaticErrorAccessLog(t *testing.T) {
+	estale := errors.New("ESTALE: stale NFS file handle")
+	perm := &fs.PathError{Op: "open", Path: "/mnt/nfs/web/wx/denied.txt", Err: fs.ErrPermission}
+	readdirErr := errors.New("EIO: input/output error")
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	site := Site{
+		Name: "wx", Enable: true, Domains: []string{"wx.test"}, Type: TypeStatic,
+		Root: t.TempDir(), AccessLog: true, ListDir: true, Compress: true,
+	}
+	h, err := newSiteHandler(site, logs.Logger("webservice"), newAuthenticator("secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 经压缩中间件包裹，验证 statusRecorderFrom 能沿 Unwrap 链找到 statusRecorder
+	h.handler = httpcompress.Handler(h.newStaticWithFS(site, func(string) http.FileSystem {
+		return staticLogTestFS{estale: estale, perm: perm, readdir: readdirErr}
+	}))
+
+	for _, tc := range []struct {
+		path       string
+		wantStatus int
+		wantErr    string
+	}{
+		{path: "/estale.txt", wantStatus: http.StatusBadGateway, wantErr: "ESTALE"},
+		{path: "/denied.txt", wantStatus: http.StatusForbidden, wantErr: "permission denied"},
+		{path: "/", wantStatus: http.StatusInternalServerError, wantErr: "EIO"},
+		{path: "/missing.txt", wantStatus: http.StatusNotFound, wantErr: ""},
+	} {
+		before := len(logs.Query(0, 0, 0, nil))
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "http://wx.test"+tc.path, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Header.Set("Accept-Encoding", "gzip")
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.wantStatus {
+			t.Fatalf("%s 状态码: got %d, want %d; body=%q", tc.path, rec.Code, tc.wantStatus, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "/mnt/nfs") {
+			t.Fatalf("%s 不应向访客泄露服务器真实路径: %q", tc.path, rec.Body.String())
+		}
+		entries := logs.Query(0, 0, 0, nil)
+		var access *logbuf.Entry
+		warns := 0
+		for i := before; i < len(entries); i++ {
+			e := &entries[i]
+			if e.Fields[logbuf.FieldStatus] != "" {
+				access = e
+			} else if e.Level == "warn" && e.Fields[logbuf.FieldError] != "" {
+				warns++
+				if e.Fields[logbuf.FieldSite] != "wx" || e.Fields[logbuf.FieldIP] != "127.0.0.1" || e.Fields[logbuf.FieldPath] != tc.path {
+					t.Fatalf("%s 告警日志缺少请求上下文字段: %+v", tc.path, e)
+				}
+			}
+		}
+		if access == nil {
+			t.Fatalf("%s 缺少访问日志", tc.path)
+		}
+		gotStatus := access.Fields[logbuf.FieldStatus]
+		if gotStatus != strconv.Itoa(tc.wantStatus) {
+			t.Fatalf("%s 访问日志状态码: got %s, want %d", tc.path, gotStatus, tc.wantStatus)
+		}
+		gotErr := access.Fields[logbuf.FieldError]
+		if tc.wantErr == "" {
+			if gotErr != "" || warns != 0 {
+				t.Fatalf("%s 正常 404 不应记录底层错误或告警: err=%q warns=%d", tc.path, gotErr, warns)
+			}
+			continue
+		}
+		if !strings.Contains(gotErr, tc.wantErr) {
+			t.Fatalf("%s 访问日志 error 字段 %q 应包含 %q", tc.path, gotErr, tc.wantErr)
+		}
+		if warns != 1 {
+			t.Fatalf("%s 应恰好输出 1 条带 error 的告警日志，实际 %d 条", tc.path, warns)
+		}
+	}
+}
+
+// 升级前保存了与配置目录重叠的静态站点时，每次拒绝请求也应在访问日志中说明原因。
+func TestStaticProtectedRootAccessLog(t *testing.T) {
+	conf := t.TempDir()
+	fsperm.Protect(conf)
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	site := Site{
+		Name: "bad", Enable: true, Domains: []string{"bad.test"}, Type: TypeStatic,
+		Root: filepath.Join(conf, "sub"), AccessLog: true,
+	}
+	h, err := newSiteHandler(site, logs.Logger("webservice"), newAuthenticator("secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://bad.test/8928229918.txt", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("配置目录重叠应返回 403: got %d", rec.Code)
+	}
+	entries := logs.Query(0, 0, 0, &logbuf.Filter{Status: []logbuf.StatusRange{{Min: 403, Max: 403}}})
+	if len(entries) != 1 || !strings.Contains(entries[0].Fields[logbuf.FieldError], "配置目录重叠") {
+		t.Fatalf("访问日志应携带配置目录重叠原因: %+v", entries)
 	}
 }
 

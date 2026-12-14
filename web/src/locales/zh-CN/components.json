@@ -77,7 +77,8 @@
       "rule": "规则",
       "user": "用户",
       "deny": "拦截原因",
-      "admin": "后台用户"
+      "admin": "后台用户",
+      "error": "错误"
     },
     "from": "开始时间",
     "hideBanned": "隐藏被封禁来源",

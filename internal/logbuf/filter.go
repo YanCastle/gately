@@ -24,6 +24,8 @@ const (
 	// FieldListener 为写入日志的 Web 服务监听器 key。同一端口分 IPv4、IPv6 两个监听器、里面放同名站点时，
 	// 只按来源名称或站点名称无法区分，需要按它过滤
 	FieldListener = "listener"
+	// FieldError 为处理请求时捕获的底层错误原因（如静态文件读取权限不足、NFS I/O 错误等）
+	FieldError = "error"
 )
 
 // DenyBan 是来源地址已被封禁时 FieldDeny 的取值。

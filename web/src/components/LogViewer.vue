@@ -484,9 +484,9 @@ function toRows(list: LogEntry[]): Row[] {
   return rows
 }
 
-const fieldKeys = ['ip', 'host', 'site', 'status', 'method', 'path', 'rule', 'user', 'deny', 'admin']
+const fieldKeys = ['ip', 'host', 'site', 'status', 'method', 'path', 'rule', 'user', 'deny', 'admin', 'error']
 // deny 为访问被拦截的原因，admin 为请求所带管理后台登录态的用户名
-const tagKeys = ['ip', 'host', 'site', 'status', 'rule', 'user', 'deny', 'admin']
+const tagKeys = ['ip', 'host', 'site', 'status', 'rule', 'user', 'deny', 'admin', 'error']
 const denyReasons = ['ban', 'ip', 'country', 'rateLimit', 'waf']
 function fieldLabel(key: string) {
   return fieldKeys.includes(key) ? t(`components.logViewer.field.${key}`) : key

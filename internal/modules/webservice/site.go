@@ -989,6 +989,8 @@ type statusRecorder struct {
 	denied bool
 	// deny 为请求被拦截的原因（blockNames 中的名称），写入访问日志的 deny 字段，日志页据此隐藏被封禁来源的请求
 	deny string
+	// errMsg 为处理过程中捕获的底层错误（如静态文件读取失败），写入访问日志的 error 字段
+	errMsg string
 	// req 为该请求在实时连接列表中的登记项，可为 nil
 	req *activeReq
 	// wroteHeader 表示已写出响应头
@@ -1100,6 +1102,22 @@ func (s *statusRecorder) Unwrap() http.ResponseWriter {
 	return s.ResponseWriter
 }
 
+// statusRecorderFrom 沿 Unwrap 链找到本次请求的 statusRecorder，
+// 供压缩等中间件包裹下的处理器把底层错误原因写入访问日志。
+func statusRecorderFrom(w http.ResponseWriter) *statusRecorder {
+	for w != nil {
+		if rec, ok := w.(*statusRecorder); ok {
+			return rec
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		w = u.Unwrap()
+	}
+	return nil
+}
+
 func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.stats.Requests.Add(1)
 	h.stats.Active.Add(1)
@@ -1149,7 +1167,7 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			// 末尾按 nginx combined 格式附上 Referer 与 User-Agent，便于区分同一出口 IP 后面的不同设备；
 			// %q 会转义换行等控制字符，防止伪造日志行；三者都由访客控制，先截断再写入
-			h.reqLog(r).With(logbuf.Fields{logbuf.FieldStatus: strconv.Itoa(rec.status), logbuf.FieldDeny: rec.deny, logbuf.FieldAdmin: adminTag(admin, rec.deny)}).
+			h.reqLog(r).With(logbuf.Fields{logbuf.FieldStatus: strconv.Itoa(rec.status), logbuf.FieldDeny: rec.deny, logbuf.FieldAdmin: adminTag(admin, rec.deny), logbuf.FieldError: rec.errMsg}).
 				Infof("%s %s %s%s %d %dms %q %q", client.Addr(), r.Method, r.Host, clip(uri, maxLogURI), rec.status, time.Since(start).Milliseconds(),
 					orDash(clip(r.Referer(), maxLogHeader)), orDash(clip(r.UserAgent(), maxLogHeader)))
 		}

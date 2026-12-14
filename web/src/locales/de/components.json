@@ -77,7 +77,8 @@
       "rule": "Regel",
       "user": "Benutzer",
       "deny": "Blockiert durch",
-      "admin": "Konsolenbenutzer"
+      "admin": "Konsolenbenutzer",
+      "error": "Fehler"
     },
     "from": "Beginn",
     "hideBanned": "Gesperrte Quellen ausblenden",

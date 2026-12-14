@@ -77,7 +77,8 @@
       "rule": "Règle",
       "user": "Utilisateur",
       "deny": "Bloqué par",
-      "admin": "Utilisateur de la console"
+      "admin": "Utilisateur de la console",
+      "error": "Erreur"
     },
     "from": "Début",
     "hideBanned": "Masquer les sources bannies",

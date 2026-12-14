@@ -77,7 +77,8 @@
       "rule": "Rule",
       "user": "User",
       "deny": "Blocked by",
-      "admin": "Console user"
+      "admin": "Console user",
+      "error": "Error"
     },
     "from": "Start time",
     "hideBanned": "Hide banned sources",

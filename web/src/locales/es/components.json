@@ -77,7 +77,8 @@
       "rule": "Regla",
       "user": "Usuario",
       "deny": "Bloqueado por",
-      "admin": "Usuario de la consola"
+      "admin": "Usuario de la consola",
+      "error": "Error"
     },
     "from": "Inicio",
     "hideBanned": "Ocultar orígenes bloqueados",

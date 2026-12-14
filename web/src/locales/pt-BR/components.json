@@ -77,7 +77,8 @@
       "rule": "Regra",
       "user": "Usuário",
       "deny": "Bloqueado por",
-      "admin": "Usuário do painel"
+      "admin": "Usuário do painel",
+      "error": "Erro"
     },
     "from": "Início",
     "hideBanned": "Ocultar origens banidas",
