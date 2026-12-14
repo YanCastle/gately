@@ -461,7 +461,8 @@ https://auth.example.com/__gately_auth/oauth/callback
 为站点中某个路径前缀下的请求单独指定处理方式，相当于 nginx 的 `location` 块。在站点编辑框「基本」页的「分路径后端」中添加。每条规则可以选择类型：
 
 - **反向代理**（默认）：把命中路径的请求发到这条规则的后端；
-- **静态文件**：把命中路径的请求作为这条规则目录中的静态文件返回。
+- **静态文件**：把命中路径的请求作为这条规则目录中的静态文件返回；
+- **固定内容**：直接返回填写的文本内容，适合域名归属权校验文件（如 `/xxxx.txt`）、验证码或简单提示。
 
 反向代理站点与静态文件站点都可以添加分路径规则。反向代理站点中，未命中任何规则的请求走站点后端；静态文件站点中，未命中任何规则的请求走站点的静态文件目录。反向代理规则可以出现在两种站点中，静态文件规则也可以出现在两种站点中；静态文件站点里的反向代理规则必须填写该路径的后端，因为静态文件站点没有可沿用的站点后端。
 
@@ -489,6 +490,17 @@ https://auth.example.com/__gately_auth/oauth/callback
 
 上面四个选项每条静态规则单独设置，不沿用站点级静态文件设置。静态规则走站点的响应头、压缩、认证、访问控制、路径规则、错误页与访问日志；压缩同样优先使用同目录的 `.br` / `.gz` 预压缩文件。请求头、h2c、负载均衡等反向代理选项对静态规则不生效。
 
+### 固定内容规则
+
+| 字段 | 说明 |
+| --- | --- |
+| `prefix` | 路径前缀，如 `/8928229918.txt`，按路径段边界匹配，最长前缀优先 |
+| `text` | 直接返回的文本内容，支持多行；与站点级固定内容一样支持请求变量占位符 |
+| `statusCode` | HTTP 状态码，默认 `200` |
+| `contentType` | 响应 Content-Type，默认 `text/plain; charset=utf-8` |
+
+固定内容规则不占用磁盘文件，因此目录列表、无扩展名地址、单页应用回退与 404 页面等静态文件选项对它不生效。
+
 ### 常见用法
 
 1. 反向代理站点中把 `/static/`、`/assets/` 交给本机目录，其余路径继续反代：相当于 nginx 的 `location /assets/ { alias /data/www/assets/; }` 加站点级 `proxy_pass`。
@@ -497,9 +509,9 @@ https://auth.example.com/__gately_auth/oauth/callback
 
 最长前缀优先；反向代理规则默认把规范化后的路径原样转发，开启 `stripPrefix` 后去掉前缀再转发（路径先按 `//`、`.`、`..` 规范化再去前缀，不能借点段越过前缀）。
 
-站点的其他设置，如 Host 选项、证书校验、转发头、PROXY 协议、负载均衡策略与健康检查，对反向代理规则同样生效；压缩、限流、缓存与重写作用于整个站点。导入 nginx 时，目前仍只支持站点级 `root` / `alias` 静态目录；`location` 级的 `root` / `alias` 不会被导入为静态规则，带 URI 的 `proxy_pass` 会转换为开启 `stripPrefix` 的反向代理规则。
+站点的其他设置，如 Host 选项、证书校验、转发头、PROXY 协议、负载均衡策略与健康检查，对反向代理规则同样生效；压缩、限流、缓存与重写作用于整个站点。导入 nginx 时，站点级与 `location` 级的 `root` / `alias` 都会转换为对应的静态规则（`alias` 自动开启 `stripPrefix`），`location` 内的 `return 200/4xx` 会转换为固定内容规则，带 URI 的 `proxy_pass` 会转换为开启 `stripPrefix` 的反向代理规则。
 
-保存时校验：静态规则的目录必须是绝对路径且不能是配置目录；反向代理站点中未填写后端的反向代理规则仍要求填写请求头或开启去掉路径前缀（保持原行为）；静态文件站点中的反向代理规则必须填写后端；同一站点内路径前缀不能重复。
+保存时校验：静态规则的目录必须是绝对路径且不能是配置目录；固定内容规则的状态码需在 100–599 之间，内容允许为空；反向代理站点中未填写后端的反向代理规则仍要求填写请求头或开启去掉路径前缀（保持原行为）；静态文件站点中的反向代理规则必须填写后端；同一站点内路径前缀不能重复。
 
 ## 按认证用户分流 {#user-routes}
 
@@ -818,12 +830,12 @@ curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/webservice/m
 
 ## 导入 nginx 配置 {#import-nginx}
 
-页面顶部的「导入 nginx」可以把现有 nginx 站点转换为 Gately 的监听与站点。推荐在 nginx 所在主机执行 `nginx -T`，把完整输出粘贴进来：输出中包含 include 的所有文件，Gately 会像 nginx 一样展开 include。
+页面顶部的「导入 nginx」可以把现有 nginx 站点转换为 Gately 的监听与站点。既可以只粘贴单个 `location` 或几条指令组成的片段（会自动包成默认站点，预览中列出将生成的分路径规则），也推荐在 nginx 所在主机执行 `nginx -T`，把完整输出粘贴进来：输出中包含 include 的所有文件，Gately 会像 nginx 一样展开 include。
 
 - 先预览：按监听端口分组列出每个站点的类型、后端或目录、来源文件与行号，以及需要注意的地方（使用了变量的指令、正则 location、缺少证书的域名等），无法转换的站点会说明原因；
 - 相同端口的站点合并到已有监听，否则新建监听；已存在的域名会跳过，可以重复导入；
 - 默认导入为停用状态，便于与 nginx 并行逐个核对后再启用；勾选「导入后立即启用」则立即生效（nginx 仍占用同一端口时新建的监听会启动失败）；
-- 能转换的内容：`proxy_pass`（含 upstream 的权重、备用与负载均衡策略）、站点级 `root` / `alias` 静态目录（`autoindex`、`try_files $uri.html`、`error_page 404`）、`return` 跳转与固定内容、整站 `rewrite` 跳转、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 级的反向代理分路径后端、访问控制与跳转、`listen ... proxy_protocol` 与 `quic`。location 级的 `root` / `alias` 目前不会导入为分路径静态规则；
+- 能转换的内容：`proxy_pass`（含 upstream 的权重、备用与负载均衡策略）、站点级与 `location` 级 `root` / `alias` 静态目录（`autoindex`、`try_files $uri.html` / `/index.html`、`error_page 404`）、`return` 跳转与固定内容（`location` 内 `return 200/4xx` 转为固定内容分路径）、整站与 `location` 内 `rewrite`（`last` / `break` 转为路径重写，`redirect` / `permanent` 转为 302 / 301 跳转）、`add_header`、`proxy_set_header`、`gzip`、`allow` / `deny`、location 级的反向代理分路径后端、访问控制与跳转、`listen ... proxy_protocol` 与 `quic`；
 - `proxy_connect_timeout` 与 `proxy_read_timeout` 转换为站点的[连接超时与等待响应头超时](#backend-timeouts)，location / 中的值优先于 server 级，超过上限时按上限导入；其他 location 中不同的值不会导入，预览中会提示；
 - `client_body_timeout` 与 `send_timeout` 转换为站点的[访客超时](#client-timeouts)，各类站点都适用；
 - `auth_request` 会转换为转发认证：认证地址取自认证子请求 location 的 `proxy_pass`（支持 `set` 变量），登录跳转取自 `error_page 401 =302`，Authelia 的常见写法可以直接转换；只在部分 location 启用时转换为「仅对指定路径认证」；
