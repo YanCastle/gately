@@ -192,7 +192,7 @@ func TestStaticErrorAccessLog(t *testing.T) {
 		{path: "/estale.txt", wantStatus: http.StatusBadGateway, wantErr: "ESTALE"},
 		{path: "/denied.txt", wantStatus: http.StatusForbidden, wantErr: "permission denied"},
 		{path: "/", wantStatus: http.StatusInternalServerError, wantErr: "EIO"},
-		{path: "/missing.txt", wantStatus: http.StatusNotFound, wantErr: ""},
+		{path: "/missing.txt", wantStatus: http.StatusNotFound, wantErr: staticRealPath(site.Root, "/missing.txt")},
 	} {
 		before := len(logs.Query(0, 0, 0, nil))
 		rec := httptest.NewRecorder()
@@ -203,7 +203,7 @@ func TestStaticErrorAccessLog(t *testing.T) {
 		if rec.Code != tc.wantStatus {
 			t.Fatalf("%s 状态码: got %d, want %d; body=%q", tc.path, rec.Code, tc.wantStatus, rec.Body.String())
 		}
-		if strings.Contains(rec.Body.String(), "/mnt/nfs") {
+		if strings.Contains(rec.Body.String(), "/mnt/nfs") || strings.Contains(rec.Body.String(), site.Root) {
 			t.Fatalf("%s 不应向访客泄露服务器真实路径: %q", tc.path, rec.Body.String())
 		}
 		entries := logs.Query(0, 0, 0, nil)
@@ -228,12 +228,6 @@ func TestStaticErrorAccessLog(t *testing.T) {
 			t.Fatalf("%s 访问日志状态码: got %s, want %d", tc.path, gotStatus, tc.wantStatus)
 		}
 		gotErr := access.Fields[logbuf.FieldError]
-		if tc.wantErr == "" {
-			if gotErr != "" || warns != 0 {
-				t.Fatalf("%s 正常 404 不应记录底层错误或告警: err=%q warns=%d", tc.path, gotErr, warns)
-			}
-			continue
-		}
 		if !strings.Contains(gotErr, tc.wantErr) {
 			t.Fatalf("%s 访问日志 error 字段 %q 应包含 %q", tc.path, gotErr, tc.wantErr)
 		}
@@ -310,6 +304,39 @@ func TestStaticMissingRootAccessLog(t *testing.T) {
 				t.Fatalf("访问日志应说明根目录问题: %+v", access)
 			}
 		})
+	}
+}
+
+// 静态文件 404 时输出 Gately 实际拼接查找的完整磁盘路径；分路径 StripPrefix 时同时标注请求路径。
+func TestStaticMissingRealPathLog(t *testing.T) {
+	dir := t.TempDir()
+	logs := logbuf.New(50, log.New(io.Discard, "", 0))
+	site := Site{
+		Name: "wx", Enable: true, Domains: []string{"wx.test"}, Type: TypeStatic,
+		Root: dir, AccessLog: true,
+		Locations: []Location{{Prefix: "/wx/", Type: LocationStatic, Root: dir, StripPrefix: true}},
+	}
+	h, err := newSiteHandler(site, logs.Logger("webservice"), newAuthenticator("secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		reqPath string
+		want    string
+	}{
+		{reqPath: "/8928229918.txt", want: "实际查找 " + staticRealPath(dir, "/8928229918.txt")},
+		{reqPath: "/wx/8928229918.txt", want: "实际查找 " + staticRealPath(dir, "/8928229918.txt")},
+	} {
+		before404 := len(logs.Query(0, 0, 0, &logbuf.Filter{Status: []logbuf.StatusRange{{Min: 404, Max: 404}}}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://wx.test"+tc.reqPath, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s 应返回 404: got %d", tc.reqPath, rec.Code)
+		}
+		entries := logs.Query(0, 0, 0, &logbuf.Filter{Status: []logbuf.StatusRange{{Min: 404, Max: 404}}})
+		if len(entries) != before404+1 || !strings.Contains(entries[len(entries)-1].Fields[logbuf.FieldError], tc.want) {
+			t.Fatalf("%s 访问日志应包含拼接路径 %q: %+v", tc.reqPath, tc.want, entries)
+		}
 	}
 }
 

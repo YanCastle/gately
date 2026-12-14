@@ -136,6 +136,22 @@ func (f *staticFileServerFile) Stat() (fs.FileInfo, error) {
 	return info, err
 }
 
+// staticRealPath 返回 http.Dir 实际打开的磁盘路径，与 net/http 的 Dir.Open 拼接规则完全一致。
+func staticRealPath(root, name string) string {
+	return filepath.Join(root, filepath.FromSlash(path.Clean("/"+name)))
+}
+
+// logStaticMissing 在静态请求最终返回 404 时记录 Gately 实际拼接查找的文件路径，写入访问日志的 error 字段并输出告警，
+// 便于排查根目录、分路径 alias 与重写规则；只写服务端日志，不向访客回显服务器路径。
+func (h *siteHandler) logStaticMissing(w http.ResponseWriter, r *http.Request, root, name string) {
+	realPath := staticRealPath(root, name)
+	if name != r.URL.Path {
+		h.logStaticError(w, r, fmt.Errorf("静态文件不存在: 实际查找 %s（请求路径 %s）", realPath, r.URL.Path))
+		return
+	}
+	h.logStaticError(w, r, fmt.Errorf("静态文件不存在: 实际查找 %s", realPath))
+}
+
 // staticLogFS 捕获 http.FileServer 内部二次 Open、Stat 与目录列表 Readdir 的错误：
 // 标准库 FileServer 只回给访客通用的 403/500 文本，这里把底层原因交给 onErr 记入访问日志。
 type staticLogFS struct {
@@ -249,6 +265,12 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 		}
 		return st, nil
 	}
+	fileError := func(w http.ResponseWriter, r *http.Request, name string, err error) {
+		if staticMissing(err) {
+			h.logStaticMissing(w, r, s.Root, name)
+		}
+		staticFail(w, r, err)
+	}
 	notFound := func(w http.ResponseWriter, r *http.Request, encs []string) {
 		if rootErr := checkStaticRootDir(s.Root); rootErr != nil {
 			staticFail(w, r, rootErr)
@@ -267,7 +289,7 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 				if w.Header().Get("Cache-Control") == "" {
 					w.Header().Set("Cache-Control", "no-cache")
 				}
-				serveStaticFile(w, r, root, "/index.html", pc, encs, staticFail)
+				serveStaticFile(w, r, root, "/index.html", pc, encs, fileError)
 				return
 			}
 		}
@@ -287,6 +309,7 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 				return
 			}
 		}
+		h.logStaticMissing(w, r, s.Root, cleanReqPath(r.URL.Path))
 		writeNotFound(h.errPage, w, r, "页面不存在", "你访问的页面不存在，可能已被移动或删除，请检查地址是否正确。")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -312,10 +335,14 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 			return
 		}
 		serve := func(name string) {
-			if pc.serve(w, r, root, name, encs, staticFail) {
+			if pc.serve(w, r, root, name, encs, fileError) {
 				return
 			}
 			fs.ServeHTTP(w, r)
+			// FileServer 内部打开文件失败返回 404 时不携带错误原因，补充实际查找路径
+			if rec := statusRecorderFrom(w); rec != nil && rec.status == http.StatusNotFound && rec.errMsg == "" {
+				h.logStaticMissing(w, r, s.Root, name)
+			}
 		}
 		if strings.HasSuffix(r.URL.Path, "/") {
 			// 目录请求：有 index.html 时优先返回它的预压缩版本，否则由 FileServer 返回；没有时只在允许目录列表时列出
@@ -352,7 +379,7 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 				if candidateInfo != nil && !candidateInfo.IsDir() {
 					r2 := r.Clone(r.Context())
 					r2.URL.Path = candidate
-					serveStaticFile(w, r2, root, candidate, pc, encs, staticFail)
+					serveStaticFile(w, r2, root, candidate, pc, encs, fileError)
 					return
 				}
 			}
@@ -370,24 +397,16 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 var precompressedSuffix = map[string]string{"br": ".br", "gzip": ".gz"}
 
 // serveFile 输出 root 下的文件，支持 Range 与条件请求；打开或 Stat 失败时交给 onError 统一记录与响应。
-func serveFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, onError func(http.ResponseWriter, *http.Request, error)) {
+func serveFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, onError func(http.ResponseWriter, *http.Request, string, error)) {
 	f, err := root.Open(name)
 	if err != nil {
-		if !staticMissing(err) {
-			onError(w, r, err)
-			return
-		}
-		http.NotFound(w, r)
+		onError(w, r, name, err)
 		return
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		if !staticMissing(err) {
-			onError(w, r, err)
-			return
-		}
-		http.NotFound(w, r)
+		onError(w, r, name, err)
 		return
 	}
 	http.ServeContent(w, r, st.Name(), st.ModTime(), f)
@@ -438,7 +457,7 @@ func newStaticPrecompressor(root string, log *logbuf.Logger) *staticPrecompresso
 }
 
 // serveStaticFile 优先输出预压缩版本，没有时输出原文件。
-func serveStaticFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, pc *staticPrecompressor, encs []string, onError func(http.ResponseWriter, *http.Request, error)) {
+func serveStaticFile(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, pc *staticPrecompressor, encs []string, onError func(http.ResponseWriter, *http.Request, string, error)) {
 	if pc.serve(w, r, root, name, encs, onError) {
 		return
 	}
@@ -447,7 +466,7 @@ func serveStaticFile(w http.ResponseWriter, r *http.Request, root http.FileSyste
 
 // serve 尝试输出预压缩版本：优先使用已存在且不旧的缓存，缺失或过期时生成后再输出。
 // 返回 false 表示没有可用的预压缩文件（或无法生成），由调用方按原文件处理。
-func (p *staticPrecompressor) serve(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, encs []string, onError func(http.ResponseWriter, *http.Request, error)) bool {
+func (p *staticPrecompressor) serve(w http.ResponseWriter, r *http.Request, root http.FileSystem, name string, encs []string, onError func(http.ResponseWriter, *http.Request, string, error)) bool {
 	if p == nil || len(encs) == 0 || (r.Method != http.MethodGet && r.Method != http.MethodHead) ||
 		r.Header.Get("Range") != "" || w.Header().Get("Content-Encoding") != "" {
 		return false
