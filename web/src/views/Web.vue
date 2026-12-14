@@ -423,9 +423,10 @@
                       >
                         <el-option value="proxy" :label="t('web.locationTypeProxy')" />
                         <el-option value="static" :label="t('web.locationTypeStatic')" />
+                        <el-option value="text" :label="t('web.locationTypeText')" />
                       </el-select>
                       <ListInput
-                        v-if="!isStaticLocation(loc)"
+                        v-if="locationType(loc) === 'proxy'"
                         v-model="loc.targets"
                         :split="splitCsv"
                         separator=", "
@@ -433,17 +434,18 @@
                         :placeholder="t('web.locationTargetsPlaceholder')"
                       />
                       <el-input
-                        v-else
+                        v-else-if="isStaticLocation(loc)"
                         v-model="loc.root"
                         class="mono location-root"
                         :placeholder="t('web.locationRootPlaceholder')"
                         data-test="loc-root"
                       />
+                      <span v-else class="form-help location-text-preview" data-test="loc-text-preview">{{ loc.text || t('web.locationTextPlaceholder') }}</span>
                       <el-button text type="danger" :icon="Trash2" @click="site.locations.splice(i, 1)" />
                     </div>
                     <!-- 去掉路径前缀：代理时相当于 nginx 的 proxy_pass 带 URI；静态时按去掉前缀后的路径查找文件（nginx alias） -->
-                    <el-checkbox v-model="loc.stripPrefix" class="location-strip">{{ isStaticLocation(loc) ? t('web.locationStripStatic') : t('web.locationStrip') }}</el-checkbox>
-                    <template v-if="!isStaticLocation(loc)">
+                    <el-checkbox v-if="!isTextLocation(loc)" v-model="loc.stripPrefix" class="location-strip">{{ isStaticLocation(loc) ? t('web.locationStripStatic') : t('web.locationStrip') }}</el-checkbox>
+                    <template v-if="locationType(loc) === 'proxy'">
                       <!-- 该路径的 http:// 后端是否按明文 HTTP/2（h2c）连接：沿用站点或单独指定，用于 gRPC 与网页共用一个域名（NetBird） -->
                       <div class="location-h2c">
                         <span class="location-h2c-label">{{ t('web.locationH2c') }}</span>
@@ -456,7 +458,7 @@
                       <!-- 该路径追加的请求头，与站点请求头共用预设和校验 -->
                       <HeaderEditor v-model="loc.requestHeaders" direction="request" :placeholder="t('web.locationHeadersPlaceholder')" :show-help="false" />
                     </template>
-                    <template v-else>
+                    <template v-else-if="isStaticLocation(loc)">
                       <!-- 静态分路径：目录列表、无扩展名地址、SPA 回退与 404 页面，均为这条路径独立设置 -->
                       <div class="location-static-options">
                         <el-checkbox v-model="loc.listDir" class="location-strip">{{ t('web.locationListDir') }}</el-checkbox>
@@ -464,6 +466,14 @@
                         <el-checkbox v-model="loc.spaFallback" class="location-strip">{{ t('web.locationSpaFallback') }}</el-checkbox>
                       </div>
                       <el-input v-model="loc.notFoundPage" class="location-not-found" :placeholder="t('web.locationNotFoundPage')" />
+                    </template>
+                    <template v-else>
+                      <div class="location-text-options">
+                        <el-input-number v-model="loc.statusCode" :min="100" :max="599" class="location-status-code" :placeholder="t('web.statusCode')" data-test="loc-status-code" />
+                        <ContentTypeInput v-model="loc.contentType" class="location-content-type" data-test="loc-content-type" />
+                      </div>
+                      <el-input v-model="loc.text" type="textarea" :rows="3" class="mono location-text-body" :placeholder="t('web.locationTextPlaceholder')" data-test="loc-text-body" />
+                      <div class="form-help">{{ t('web.textVarsHelp') }}</div>
                     </template>
                   </div>
                   <el-button size="small" :icon="Plus" @click="site.locations.push({ prefix: '', targets: [], stripPrefix: false, requestHeaders: [] })">{{ t('web.addLocation') }}</el-button>
@@ -892,7 +902,7 @@ import { useFormLayout } from '../composables/useIsMobile'
 import { validateForm } from '../composables/useFormValidate'
 import { useListText, splitLines } from '../composables/useListText'
 import { h2cMode, setH2cMode } from '../locationH2c'
-import { isStaticLocation, locationType, setLocationType } from '../locationType'
+import { isStaticLocation, isTextLocation, locationType, setLocationType } from '../locationType'
 import ListInput from '../components/ListInput.vue'
 import HeaderEditor from '../components/HeaderEditor.vue'
 import ContentTypeInput from '../components/ContentTypeInput.vue'
@@ -1011,7 +1021,7 @@ interface Site {
 // Location 把某个路径前缀分到另一组后端或静态文件目录
 interface Location {
   prefix: string
-  // type 为 static 时提供静态文件；未设置或 proxy 都是反向代理，保存反向代理时不写 type
+  // type 为 static 时提供静态文件，text 返回固定内容；未设置或 proxy 都是反向代理，保存反向代理时不写 type
   type?: string | null
   targets: string[] | null
   stripPrefix: boolean
@@ -1028,6 +1038,10 @@ interface Location {
   spaFallback?: boolean
   // 静态文件：404 页面（目录内相对路径）
   notFoundPage?: string
+  // 固定内容：返回正文、Content-Type 与状态码，为空时后端按 200/text-plain 处理
+  text?: string
+  contentType?: string
+  statusCode?: number
 }
 
 // IdentityField 为身份请求头可传递的字段
@@ -1278,7 +1292,7 @@ const localAuthOn = computed(() => site.value.webAuth || site.value.basicAuth ||
 // 站点是否有反向代理后端：反向代理站点，或启用认证并配置了按用户分流的其他类型站点（#79）
 const hasBackends = computed(() => site.value.type === 'proxy' || (localAuthOn.value && site.value.userRoutes.length > 0))
 // 分路径列表中是否有反向代理规则：只讲反向代理的去前缀、h2c 说明不必显示在纯静态列表下
-const hasProxyLocation = computed(() => site.value.locations.some((l) => !isStaticLocation(l)))
+const hasProxyLocation = computed(() => site.value.locations.some((l) => locationType(l) === 'proxy'))
 // 有邮箱、显示名、分组可传的认证方式：使用共享用户的基本/网页认证，或转发认证
 const richIdentityOn = computed(() => forwardAuthOn.value || ((site.value.webAuth || site.value.basicAuth) && site.value.sharedUsers))
 const identityFields: IdentityField[] = ['user', 'email', 'name', 'groups']
@@ -2760,6 +2774,14 @@ onMounted(async () => {
 .location-not-found {
   flex: 1;
   min-width: 0;
+}
+.location-text-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-top: 5px;
 }
 .location-static-options {
   display: flex;

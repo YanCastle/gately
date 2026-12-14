@@ -3216,10 +3216,19 @@ Wildcards: `*:read` means read-only access to all modules; `*:write` or `*` mean
 
 | Field | Type |
 | --- | --- |
+| `cleanUrls` | boolean |
+| `contentType` | string |
+| `listDir` | boolean |
+| `notFoundPage` | string |
 | `prefix` | string |
 | `requestHeaders` | Array of string |
+| `root` | string |
+| `spaFallback` | boolean |
+| `statusCode` | integer |
 | `stripPrefix` | boolean |
 | `targets` | Array of string |
+| `text` | string |
+| `type` | string |
 | `upstreamH2c` | boolean |
 
 ### webservice.LoginPage

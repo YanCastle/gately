@@ -3216,10 +3216,19 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 
 | フィールド | 型 |
 | --- | --- |
+| `cleanUrls` | boolean |
+| `contentType` | string |
+| `listDir` | boolean |
+| `notFoundPage` | string |
 | `prefix` | string |
 | `requestHeaders` | 配列 of string |
+| `root` | string |
+| `spaFallback` | boolean |
+| `statusCode` | integer |
 | `stripPrefix` | boolean |
 | `targets` | 配列 of string |
+| `text` | string |
+| `type` | string |
 | `upstreamH2c` | boolean |
 
 ### webservice.LoginPage

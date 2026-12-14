@@ -3216,10 +3216,19 @@ Curingas: `*:read` significa somente leitura em todos os módulos; `*:write` ou 
 
 | Campo | Tipo |
 | --- | --- |
+| `cleanUrls` | boolean |
+| `contentType` | string |
+| `listDir` | boolean |
+| `notFoundPage` | string |
 | `prefix` | string |
 | `requestHeaders` | Array de string |
+| `root` | string |
+| `spaFallback` | boolean |
+| `statusCode` | integer |
 | `stripPrefix` | boolean |
 | `targets` | Array de string |
+| `text` | string |
+| `type` | string |
 | `upstreamH2c` | boolean |
 
 ### webservice.LoginPage

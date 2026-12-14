@@ -3216,10 +3216,19 @@ Comodines: `*:read` equivale a solo lectura en todos los módulos; `*:write` o `
 
 | Campo | Tipo |
 | --- | --- |
+| `cleanUrls` | boolean |
+| `contentType` | string |
+| `listDir` | boolean |
+| `notFoundPage` | string |
 | `prefix` | string |
 | `requestHeaders` | Lista de string |
+| `root` | string |
+| `spaFallback` | boolean |
+| `statusCode` | integer |
 | `stripPrefix` | boolean |
 | `targets` | Lista de string |
+| `text` | string |
+| `type` | string |
 | `upstreamH2c` | boolean |
 
 ### webservice.LoginPage

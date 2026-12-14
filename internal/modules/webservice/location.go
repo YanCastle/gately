@@ -16,6 +16,8 @@ const (
 	LocationProxy = "proxy"
 	// LocationStatic 为静态文件服务
 	LocationStatic = "static"
+	// LocationText 为固定内容（域名归属校验文件等）
+	LocationText = "text"
 )
 
 // Location 把站点下某个路径前缀的请求分到另一组后端或一个静态文件目录，
@@ -26,7 +28,7 @@ const (
 type Location struct {
 	// Prefix 为路径前缀，按路径段边界匹配：/api 与 /api/ 都匹配 /api 及 /api/x，不匹配 /apix
 	Prefix string `json:"prefix"`
-	// Type 为规则类型：空或 proxy 为反向代理，static 为静态文件
+	// Type 为规则类型：空或 proxy 为反向代理，static 为静态文件，text 为固定内容
 	Type string `json:"type,omitempty"`
 	// Targets 为该路径的后端，格式同站点后端；留空时沿用站点后端，只追加请求头
 	Targets []string `json:"targets"`
@@ -50,10 +52,21 @@ type Location struct {
 	SPAFallback bool `json:"spaFallback,omitempty"`
 	// NotFoundPage 为文件不存在时返回的页面，相对 Root 的路径
 	NotFoundPage string `json:"notFoundPage,omitempty"`
+
+	// 以下为固定内容规则（Type 为 text）的设置，字段与固定文本站点保持一致
+	// Text 为返回的固定内容，允许为空
+	Text string `json:"text,omitempty"`
+	// ContentType 为响应 Content-Type，留空时为 text/plain; charset=utf-8
+	ContentType string `json:"contentType,omitempty"`
+	// StatusCode 为响应状态码，留空时为 200
+	StatusCode int `json:"statusCode,omitempty"`
 }
 
 // isStatic 判断该规则是否为静态文件服务。
 func (l Location) isStatic() bool { return l.Type == LocationStatic }
+
+// isText 判断该规则是否为固定内容服务。
+func (l Location) isText() bool { return l.Type == LocationText }
 
 // locationHandler 是编译后的分路径规则。
 type locationHandler struct {
@@ -126,8 +139,21 @@ func (s *Site) validateLocations() error {
 			if strings.Contains(l.NotFoundPage, "..") {
 				return fmt.Errorf("路径 %s 的 404 页面需为目录内的相对路径", l.Prefix)
 			}
+		case LocationText:
+			// 固定内容允许为空（例如返回空校验文件），留空时补齐站点级 text 的默认值
+			if l.StatusCode == 0 {
+				l.StatusCode = http.StatusOK
+
+			}
+			if l.ContentType == "" {
+				l.ContentType = "text/plain; charset=utf-8"
+
+			}
+			if l.StatusCode < 100 || l.StatusCode > 599 {
+				return fmt.Errorf("路径 %s 的状态码无效", l.Prefix)
+			}
 		default:
-			return fmt.Errorf("路径 %s 的类型 %q 无效，只能是 proxy 或 static", l.Prefix, l.Type)
+			return fmt.Errorf("路径 %s 的类型 %q 无效，只能是 proxy、static 或 text", l.Prefix, l.Type)
 		}
 	}
 	return nil
@@ -138,6 +164,10 @@ func (h *siteHandler) buildLocations() error {
 	for _, loc := range h.site.Locations {
 		if loc.isStatic() {
 			h.locations = append(h.locations, &locationHandler{prefix: loc.Prefix, static: true, handler: h.newStaticLocation(loc)})
+			continue
+		}
+		if loc.isText() {
+			h.locations = append(h.locations, &locationHandler{prefix: loc.Prefix, handler: h.newTextLocation(loc)})
 			continue
 		}
 		// 配置未经校验（手工编辑配置文件）时可能既没有自己的后端、站点也没有可沿用的后端，跳过这条规则，

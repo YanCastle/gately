@@ -5084,6 +5084,18 @@
       },
       "webservice.Location": {
         "properties": {
+          "cleanUrls": {
+            "type": "boolean"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "listDir": {
+            "type": "boolean"
+          },
+          "notFoundPage": {
+            "type": "string"
+          },
           "prefix": {
             "type": "string"
           },
@@ -5093,6 +5105,15 @@
             },
             "type": "array"
           },
+          "root": {
+            "type": "string"
+          },
+          "spaFallback": {
+            "type": "boolean"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
           "stripPrefix": {
             "type": "boolean"
           },
@@ -5101,6 +5122,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
           },
           "upstreamH2c": {
             "type": "boolean"
