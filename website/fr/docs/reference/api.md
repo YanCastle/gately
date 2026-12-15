@@ -15,6 +15,7 @@ Cliquez sur « Nouveau jeton » et renseignez :
 | Nom | Obligatoire, 64 caractères au maximum, indique l'usage, p. ex. « script de supervision » |
 | Expiration | « N'expire jamais », 7 jours, 30 jours, 90 jours, 1 an ou une date personnalisée ; une date personnalisée doit être postérieure à l'instant présent |
 | Permissions | Obligatoire, sélectionnez-en au moins une. Un nouveau jeton n'a aucune permission par défaut |
+| Liste blanche d'IP | Facultatif, tableau de chaînes ; une IP ou un CIDR par ligne (p. ex. `192.168.1.10`, `10.0.0.0/8`), 50 entrées au maximum. Une IP isolée est normalisée vers cette adresse et un CIDR vers son adresse réseau ; laisser vide signifie aucune restriction d'IP. Une fois définie, le jeton n'accepte les requêtes Bearer que depuis les IP de la liste ; les autres IP reçoivent 403 même avec le bon jeton. Les IP de la liste peuvent aussi franchir le point d'entrée de sécurité pour accéder à `/mcp` sans jeton. Lors d'une modification, omettre le champ `ipWhitelist` conserve la valeur actuelle ; envoyer un tableau vide `[]` pour l'effacer. |
 
 Une instance peut stocker jusqu'à 100 jetons.
 
@@ -29,6 +30,8 @@ Envoyez `Authorization: Bearer <jeton>` dans l'en-tête de la requête :
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+Envoyez `Authorization: Bearer <jeton>` dans l'en-tête de la requête. Si le jeton possède une liste blanche d'IP, seules les IP source de la liste peuvent l'utiliser ; les autres IP reçoivent 403 même avec le bon jeton.
 
 Le corps des requêtes utilise `Content-Type: application/json`, et les erreurs sont renvoyées sous la forme `{"error": "description"}`. Lorsqu'un jeton est désactivé, expiré ou inexistant, la requête est vérifiée comme une session de connexion et aboutit à une erreur de non-connexion.
 
@@ -91,6 +94,8 @@ Créez un jeton distinct pour chaque script, ne cochez que les permissions néce
 :::
 
 ## OpenAPI et documentation de l'API
+
+L'API de gestion fournit également un endpoint MCP HTTP sur `/mcp` (JSON-RPC 2.0 en POST uniquement renvoyant `application/json`) ; voir [Ligne de commande et MCP](/fr/docs/guide/cli-mcp).
 
 ### La page de documentation dans l'interface
 

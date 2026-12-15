@@ -2,6 +2,8 @@
 
 `gately` 執行檔內建兩個子命令：`gately ctl` 在終端機中呼叫執行中實例的管理 API，`gately mcp` 把同一批介面以 MCP 工具的形式提供給 AI 用戶端。兩者都透過 HTTP 與 [API 權杖](/zh-TW/docs/reference/api) 存取實例，介面清單來自實例的 `/api/openapi.json`，權限由權杖決定。
 
+實例同時提供以 HTTP 為基礎的 MCP 服務：在管理位址上存取 `/mcp`，遠端 MCP 用戶端無需啟動子行程即可使用。
+
 另有 `gately reset-password` 與 `gately reset-totp` 直接讀寫本機設定目錄，不經過 API，用於忘記密碼或遺失兩步驟驗證器時找回管理員帳號，見 [重設密碼與兩步驟驗證](/zh-TW/docs/guide/install#reset)。
 
 設定改壞導致管理介面打不開時，`gately rollback` 同樣直接在伺服器上撤銷最近的設定儲存或回滾待確認的變更，見 [命令列回滾](/zh-TW/docs/guide/configuration#rollback-cli)。
@@ -143,3 +145,26 @@ Claude Code 使用命令列新增：
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## HTTP MCP 服務
+
+管理 API 在 `/mcp` 路徑提供無狀態的 HTTP MCP 端點。它只接受 POST，每次請求回傳單一 `application/json` 回應（不是 SSE）；請求本文是一則 JSON-RPC 2.0 訊息，例如 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。GET、DELETE、HEAD 回傳 405 與 `Allow: POST`。
+
+`initialize` 會協商協定版本：`params.protocolVersion` 為 `2025-06-18`、`2025-03-26` 或 `2024-11-05` 時原樣回顯，否則回 `2024-11-05`。通知（無 `id`）回傳 202 空回應；JSON 解析失敗回傳 400 與 JSON-RPC 錯誤 `-32700`。
+
+驗證有兩種方式：帶 `Authorization: Bearer gtl_xxx` 標頭時，權杖必須啟用且未到期；若設定了 IP 白名單，來源 IP 必須在白名單內，否則 403。不帶權杖時，只有來源 IP 命中某個已啟用、未到期 API 權杖的 IP 白名單才允許，並使用這些命中權杖權限的聯集，否則 401。
+
+工具清單由實例 OpenAPI 文件產生（規則與 `gately mcp` 相同），依目前權杖權限過濾；寫入操作需要對應模組的 `write` 權限。工具呼叫在處理序內經受保護的管理 API 執行，因此與 HTTP API 使用相同的權限、遮罩與稽核。
+
+用 curl 列出工具：
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+白名單 IP 免權杖：若權杖設有 `ipWhitelist`，從白名單內 IP 呼叫時可省略 `Authorization` 標頭；該 IP 也由此越過安全入口存取 `/mcp`。
+
+遠端 MCP 用戶端（例如使用 Streamable HTTP 的用戶端）將 URL 設為 `http://192.168.1.2:16680/mcp`，並設定權杖標頭即可。

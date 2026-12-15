@@ -484,6 +484,8 @@ export interface TokenView {
   // 令牌明文的前缀提示，便于识别
   hint: string
   scopes: string[]
+  // 允许使用该令牌的来源 IP / CIDR，空数组或不提供表示不限制
+  ipWhitelist?: string[]
   // 升级前的单令牌（拥有全部权限）
   legacy: boolean
   disabled: boolean
@@ -518,6 +520,8 @@ export interface TokenInput {
   disabled?: boolean
   // group 不提供时保持原分组
   group?: string
+  // 允许使用该令牌的来源 IP / CIDR，空数组或不提供表示不限制
+  ipWhitelist?: string[]
 }
 
 // TokenSecret 是创建/重新生成令牌的响应，secret 明文只返回这一次。

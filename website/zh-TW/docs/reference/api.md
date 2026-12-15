@@ -15,6 +15,7 @@ Gately 管理介面使用的全部介面都可以透過 HTTP 呼叫。指令碼�
 | 名稱 | 必填，最長 64 個字元，用於標識用途，如「監控指令碼」 |
 | 到期時間 | 可選「永不到期」、7 天、30 天、90 天、1 年或自訂日期；自訂時間必須晚於目前時間 |
 | 權限 | 必填，至少選擇一項。新增時預設不授予任何權限 |
+| IP 白名單 | 選填，字串陣列；每行一個 IP 或 CIDR（如 `192.168.1.10`、`10.0.0.0/8`），最多 50 筆。單一 IP 正規化為自身，CIDR 正規化為網路位址；留空表示不限制 IP。設定後該權杖只接受來自白名單內 IP 的 Bearer 請求，其它 IP 即使權杖正確也回傳 403；白名單 IP 還可越過安全入口免權杖存取 `/mcp`。編輯時不傳 `ipWhitelist` 欄位會保持原值，傳空陣列 `[]` 才能清空。 |
 
 單一實例最多儲存 100 個權杖。
 
@@ -29,6 +30,8 @@ Gately 管理介面使用的全部介面都可以透過 HTTP 呼叫。指令碼�
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+請求標頭攜帶 `Authorization: Bearer <權杖>`。若權杖設定了 IP 白名單，只有白名單內的來源 IP 能使用該權杖，其它 IP 即使權杖正確也回傳 403。
 
 請求本文使用 `Content-Type: application/json`，錯誤統一回傳 `{"error": "說明"}`。權杖被停用、已到期或不存在時，請求會繼續依登入工作階段驗證，最終回傳未登入錯誤。
 
@@ -91,6 +94,8 @@ curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 :::
 
 ## OpenAPI 與介面文件
+
+管理 API 另提供 `/mcp` HTTP MCP 端點（僅 POST 的 JSON-RPC 2.0，回傳 `application/json`），設定見[命令列與 MCP](/zh-TW/docs/guide/cli-mcp)。
 
 ### 管理介面裡的文件頁
 

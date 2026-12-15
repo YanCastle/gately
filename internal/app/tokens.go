@@ -110,7 +110,7 @@ func bearerToken(r *http.Request) string {
 
 // tokenPeek 判断请求是否携带当前有效的 API 令牌（不检查权限、不记录使用）。
 func (a *App) tokenPeek(r *http.Request) bool {
-	return a.tokens.Peek(bearerToken(r))
+	return a.tokens.PeekIP(bearerToken(r), httpx.ClientIP(r))
 }
 
 // requireAuth 接受 API 令牌或登录会话。令牌按路径与方法检查权限，账号与系统级接口永远拒绝令牌。
@@ -119,7 +119,8 @@ func (a *App) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if raw := bearerToken(r); raw != "" {
 			ip := httpx.ClientIP(r)
-			if t, err := a.tokens.Authenticate(raw, ip); err == nil {
+			t, err := a.tokens.Authenticate(raw, ip)
+			if err == nil {
 				need := apitoken.Required(r.Method, r.URL.Path)
 				if !apitoken.Match(t.Scopes, need) {
 					a.sysLogs.Add(logbuf.LevelWarn, "token", fmt.Sprintf("令牌“%s”（来自 %s）无权访问 %s %s，需要权限 %s", t.Name, ip, r.Method, r.URL.Path, need))
@@ -137,6 +138,11 @@ func (a *App) requireAuth(next http.Handler) http.Handler {
 					return apitoken.Match(scopes, need)
 				})
 				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+			if errors.Is(err, apitoken.ErrIPNotAllowed) {
+				a.sysLogs.Add(logbuf.LevelWarn, "token", fmt.Sprintf("令牌（来自 %s）不在 IP 白名单内，拒绝访问 %s %s", ip, r.Method, r.URL.Path))
+				httpx.Error(w, http.StatusForbidden, "%v", err)
 				return
 			}
 			// 不是有效的 API 令牌时，继续按登录会话令牌校验（Bearer 头同样可携带会话令牌）

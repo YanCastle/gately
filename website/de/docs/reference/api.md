@@ -15,6 +15,7 @@ Klicken Sie auf „Neues Token“ und füllen Sie aus:
 | Name | Pflicht, bis zu 64 Zeichen, kennzeichnet den Zweck, etwa „Monitoring-Skript“ |
 | Ablauf | Wählen Sie „Läuft nie ab“, 7 Tage, 30 Tage, 90 Tage, 1 Jahr oder ein eigenes Datum; eine eigene Zeit muss später als jetzt liegen |
 | Berechtigungen | Pflicht, wählen Sie mindestens eine. Ein neues Token hat standardmäßig keine Berechtigungen |
+| IP-Whitelist | Optional, ein Array von Zeichenfolgen; eine IP oder ein CIDR pro Zeile (z. B. `192.168.1.10`, `10.0.0.0/8`), höchstens 50 Einträge. Eine einzelne IP wird auf die Adresse und ein CIDR auf die Netzwerkadresse normalisiert; leer bedeutet keine IP-Einschränkung. Sobald sie gesetzt ist, akzeptiert das Token Bearer-Anfragen nur von IPs der Liste; andere IPs erhalten 403, selbst bei korrektem Token. IPs der Liste können außerdem den Sicherheitszugang passieren, um ohne Token auf `/mcp` zuzugreifen. Beim Bearbeiten behält ein weggelassenes Feld `ipWhitelist` den Wert; nur ein leeres Array `[]` löscht ihn. |
 
 Jede Instanz kann bis zu 100 Token speichern.
 
@@ -29,6 +30,8 @@ Senden Sie `Authorization: Bearer <token>` im Anfrage-Header:
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+Senden Sie `Authorization: Bearer <token>` im Anfrage-Header. Hat das Token eine IP-Whitelist, können es nur Quell-IPs aus der Liste verwenden; andere IPs erhalten 403, selbst mit korrektem Token.
 
 Anfragekörper verwenden `Content-Type: application/json`, und Fehler werden einheitlich als `{"error": "Meldung"}` zurückgegeben. Ist ein Token deaktiviert, abgelaufen oder unbekannt, wird die Anfrage dennoch als Anmeldesitzung geprüft und endet mit einem Fehler „nicht angemeldet“.
 
@@ -91,6 +94,8 @@ Erstellen Sie für jedes Skript ein eigenes Token, wählen Sie nur die benötigt
 :::
 
 ## OpenAPI und API-Doku
+
+Die Verwaltungs-API stellt außerdem einen HTTP-MCP-Endpunkt unter `/mcp` bereit (nur POST, JSON-RPC 2.0, Rückgabe von `application/json`); siehe [CLI & MCP](/de/docs/guide/cli-mcp).
 
 ### Die Doku-Seite in der Verwaltungsoberfläche
 

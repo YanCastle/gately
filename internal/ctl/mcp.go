@@ -2,6 +2,7 @@ package ctl
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,10 +17,15 @@ import (
 // supportedProtocol 是实现所依据的 MCP 协议版本；客户端请求其他版本时仍返回它，由客户端决定是否兼容。
 const supportedProtocol = "2024-11-05"
 
+// supportedProtocols 是服务端可协商的 MCP 协议版本（新版本在前）；客户端请求其中之一时原样返回。
+var supportedProtocols = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+
 // MCPOptions 控制暴露哪些工具。
 type MCPOptions struct {
 	// AllowWrite 为 false 时只暴露只读（GET）接口
 	AllowWrite bool
+	// Instructions 为 initialize 返回的使用说明；为空时使用默认说明
+	Instructions string
 }
 
 type rpcRequest struct {
@@ -115,9 +121,48 @@ func toolName(o Operation, used map[string]bool) string {
 	return name
 }
 
+// MCPCaller 执行工具对应的管理接口调用，返回响应正文；body 为 nil 表示没有请求体。
+type MCPCaller func(ctx context.Context, method, path string, body []byte) ([]byte, error)
+
+// MCPServer 基于固定工具清单与调用函数处理单条 JSON-RPC 消息，供 HTTP 端点复用 stdio 的协议逻辑。
+type MCPServer struct {
+	srv *mcpServer
+}
+
+// NewMCPServer 创建 MCP 处理器；tools 为已按权限筛选好的工具清单，opts 控制协议细节。
+func NewMCPServer(tools []Tool, caller MCPCaller, opts MCPOptions) *MCPServer {
+	return &MCPServer{srv: &mcpServer{tools: tools, loaded: true, invoke: caller, opts: opts}}
+}
+
+// Handle 处理一条 JSON-RPC 消息，返回响应 JSON；通知（无 id）不产生响应，ok 为 false。
+func (h *MCPServer) Handle(ctx context.Context, message []byte) (resp []byte, ok bool) {
+	var buf bytes.Buffer
+	s := *h.srv
+	s.out = json.NewEncoder(&buf)
+	var req rpcRequest
+	if err := json.Unmarshal(message, &req); err != nil {
+		s.reply(nil, nil, &rpcError{Code: -32700, Message: "无法解析 JSON"})
+		return buf.Bytes(), true
+	}
+	s.handle(ctx, req)
+	if buf.Len() == 0 {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
 // ServeMCP 在 r/w 上运行 MCP 服务（每行一个 JSON-RPC 消息），直到输入关闭。
 func ServeMCP(ctx context.Context, c *Client, opts MCPOptions, r io.Reader, w io.Writer, logw io.Writer) error {
-	s := &mcpServer{client: c, opts: opts, out: json.NewEncoder(w), log: logw}
+	s := &mcpServer{
+		opts: opts, out: json.NewEncoder(w), log: logw, invoke: c.Do,
+		fetch: func(ctx context.Context) ([]Tool, error) {
+			ops, err := c.FetchOperations(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return BuildTools(ops, opts), nil
+		},
+	}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
 	for sc.Scan() {
@@ -136,7 +181,8 @@ func ServeMCP(ctx context.Context, c *Client, opts MCPOptions, r io.Reader, w io
 }
 
 type mcpServer struct {
-	client *Client
+	fetch  func(ctx context.Context) ([]Tool, error)
+	invoke func(ctx context.Context, method, path string, body []byte) ([]byte, error)
 	opts   MCPOptions
 	out    *json.Encoder
 	log    io.Writer
@@ -156,12 +202,27 @@ func (s *mcpServer) loadTools(ctx context.Context) error {
 	if s.loaded {
 		return nil
 	}
-	ops, err := s.client.FetchOperations(ctx)
+	tools, err := s.fetch(ctx)
 	if err != nil {
 		return err
 	}
-	s.tools, s.loaded = BuildTools(ops, s.opts), true
+	s.tools, s.loaded = tools, true
 	return nil
+}
+
+// negotiateProtocol 返回客户端请求的协议版本（若服务端支持），否则返回默认版本。
+func negotiateProtocol(params json.RawMessage) string {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if len(params) > 0 && json.Unmarshal(params, &p) == nil {
+		for _, v := range supportedProtocols {
+			if p.ProtocolVersion == v {
+				return v
+			}
+		}
+	}
+	return supportedProtocol
 }
 
 func (s *mcpServer) handle(ctx context.Context, req rpcRequest) {
@@ -169,11 +230,15 @@ func (s *mcpServer) handle(ctx context.Context, req rpcRequest) {
 	isNotification := len(req.ID) == 0
 	switch req.Method {
 	case "initialize":
+		instructions := s.opts.Instructions
+		if instructions == "" {
+			instructions = "通过 Gately 管理 API 查看和管理网关。写操作默认关闭，需以 --write 启动。"
+		}
 		s.reply(req.ID, map[string]any{
-			"protocolVersion": supportedProtocol,
+			"protocolVersion": negotiateProtocol(req.Params),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "gately", "version": version.Version},
-			"instructions":    "通过 Gately 管理 API 查看和管理网关。写操作默认关闭，需以 --write 启动。",
+			"instructions":    instructions,
 		}, nil)
 	case "ping":
 		s.reply(req.ID, map[string]any{}, nil)
@@ -242,7 +307,7 @@ func (s *mcpServer) call(ctx context.Context, req rpcRequest) {
 	if b, ok := p.Arguments["body"]; ok && tool.op.HasBody {
 		body, _ = json.Marshal(b)
 	}
-	data, err := s.client.Do(ctx, tool.op.Method, path, body)
+	data, err := s.invoke(ctx, tool.op.Method, path, body)
 	if err != nil {
 		msg := err.Error()
 		if len(data) > 0 && len(data) < 4096 {

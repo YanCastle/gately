@@ -2,6 +2,8 @@
 
 `gately` の実行ファイルには 2 つのサブコマンドが組み込まれています。`gately ctl` はターミナルから稼働中のインスタンスの管理 API を呼び出し、`gately mcp` は同じ API を MCP ツールとして AI クライアントに提供します。どちらも HTTP と [API トークン](/ja/docs/reference/api) でインスタンスにアクセスします。エンドポイント一覧はインスタンスの `/api/openapi.json` から取得され、権限はトークンによって決まります。
 
+インスタンスは HTTP ベースの MCP サービスも提供します。管理アドレスの `/mcp` にアクセスすれば、サブプロセスを起動せずにリモート MCP クライアントから利用できます。
+
 このほか `gately reset-password` と `gately reset-totp` は API を経由せずローカルの設定ディレクトリを直接操作し、パスワードを忘れたときや認証アプリを紛失したときに管理者アカウントを復旧します。[パスワードと 2 段階認証のリセット](/ja/docs/guide/install#reset) を参照してください。
 
 設定の誤りで管理画面にアクセスできなくなったときは、`gately rollback` で同じくサーバー上から最近の設定保存を取り消したり、未確認の変更をロールバックしたりできます。[コマンドラインからのロールバック](/ja/docs/guide/configuration#rollback-cli)を参照してください。
@@ -143,3 +145,26 @@ Claude Code ではコマンドラインで追加します。
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## HTTP MCP サービス
+
+管理 API は `/mcp` パスにステートレスな HTTP MCP エンドポイントを公開します。POST のみを受け付け、各リクエストに対して単一の `application/json` レスポンスを返します（SSE ではありません）。リクエスト本文は `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` などの JSON-RPC 2.0 メッセージ 1 件です。GET、DELETE、HEAD は 405 と `Allow: POST` を返します。
+
+`initialize` ではプロトコル バージョンをネゴシエーションします。`params.protocolVersion` が `2025-06-18`、`2025-03-26`、`2024-11-05` のいずれかならそのままエコーし、それ以外なら `2024-11-05` を返します。通知（`id` なし）は空の 202 レスポンス、JSON 解析失敗は 400 と JSON-RPC エラー `-32700` を返します。
+
+認証は 2 通りです。`Authorization: Bearer gtl_xxx` ヘッダーがある場合、トークンは有効かつ期限切れでなく、IP ホワイトリストが設定されていれば接続元 IP がその中に含まれている必要があり、含まれていなければ 403 です。ヘッダーがない場合は、接続元 IP が有効で期限切れでない API トークンの IP ホワイトリストに一致したときだけ許可され、一致したトークンの権限は和集合になります。それ以外は 401 です。
+
+ツール一覧はインスタンスの OpenAPI ドキュメントから `gately mcp` と同じ規則で生成され、現在のトークン権限でフィルターされます。書き込み操作には対応するモジュールの `write` 権限が必要です。ツール呼び出しはプロセス内で保護された管理 API を通じて実行されるため、HTTP API と同じ権限、マスキング、監査が適用されます。
+
+curl でツールを一覧表示します：
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+ホワイトリスト IP からのトークン不要呼び出し：トークンに `ipWhitelist` がある場合、リスト内の IP から呼び出すときは `Authorization` ヘッダーを省略できます。その IP はセキュリティ ゲートを通過して `/mcp` にアクセスできます。
+
+リモート MCP クライアント（Streamable HTTP を使うクライアントなど）では、URL を `http://192.168.1.2:16680/mcp` に設定し、トークン ヘッダーを構成します。

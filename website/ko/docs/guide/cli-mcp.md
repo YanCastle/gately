@@ -2,6 +2,8 @@
 
 `gately` 실행 파일에는 하위 명령이 두 개 내장되어 있습니다. `gately ctl`은 터미널에서 실행 중인 인스턴스의 관리 API를 호출하고, `gately mcp`는 같은 API를 MCP 도구로 AI 클라이언트에 제공합니다. 둘 다 HTTP와 [API 토큰](/ko/docs/reference/api)으로 인스턴스에 접근하며, 엔드포인트 목록은 인스턴스의 `/api/openapi.json`에서 가져오고 권한은 토큰이 결정합니다.
 
+인스턴스는 HTTP 기반 MCP 서비스도 제공합니다. 관리 주소의 `/mcp`에 접근하면 하위 프로세스 없이 원격 MCP 클라이언트에서 사용할 수 있습니다.
+
 이 밖에 `gately reset-password`와 `gately reset-totp`는 API를 거치지 않고 로컬 설정 디렉터리를 직접 다루며, 비밀번호를 잊었거나 인증 앱을 잃어버렸을 때 관리자 계정을 복구합니다. [비밀번호와 2단계 인증 재설정](/ko/docs/guide/install#reset)을 참고하세요.
 
 잘못된 설정으로 관리 화면에 접속할 수 없을 때는 `gately rollback`으로 마찬가지로 서버에서 최근 설정 저장을 취소하거나 확인 대기 중인 변경을 롤백할 수 있습니다. [명령줄 롤백](/ko/docs/guide/configuration#rollback-cli)을 참고하세요.
@@ -143,3 +145,26 @@ Claude Code는 명령줄로 추가합니다.
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## HTTP MCP 서비스
+
+관리 API는 `/mcp` 경로에 상태 없는 HTTP MCP 엔드포인트를 제공합니다. POST만 허용하며 각 요청에 단일 `application/json` 응답을 반환합니다(SSE가 아님). 요청 본문은 `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call` 같은 JSON-RPC 2.0 메시지 하나입니다. GET, DELETE, HEAD는 405와 `Allow: POST`를 반환합니다.
+
+`initialize`에서 프로토콜 버전을 협상합니다. `params.protocolVersion`이 `2025-06-18`, `2025-03-26`, `2024-11-05` 중 하나면 그대로 되돌려 주고, 그 외에는 `2024-11-05`를 반환합니다. 알림(`id` 없음)은 빈 202 응답이고, JSON 파싱 실패는 400과 JSON-RPC 오류 `-32700`을 반환합니다.
+
+인증은 두 가지 방식이 있습니다. `Authorization: Bearer gtl_xxx` 헤더가 있으면 토큰이 활성화되어 있고 만료되지 않아야 하며, IP 화이트리스트가 설정되어 있다면 출처 IP가 목록에 있어야 합니다. 그렇지 않으면 403입니다. 헤더가 없으면 출처 IP가 활성화되고 만료되지 않은 API 토큰의 IP 화이트리스트에 포함된 경우에만 허용되며, 일치한 토큰들의 권한은 합집합으로 사용됩니다. 그렇지 않으면 401입니다.
+
+도구 목록은 인스턴스 OpenAPI 문서에서 `gately mcp`와 같은 규칙으로 생성되어 현재 토큰 권한으로 필터링됩니다. 쓰기 작업에는 해당 모듈의 `write` 권한이 필요합니다. 도구 호출은 보호된 관리 API를 통해 프로세스 내에서 실행되므로 HTTP API와 동일한 권한, 마스킹, 감사가 적용됩니다.
+
+curl로 도구를 나열합니다:
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+화이트리스트 IP에서의 토큰 없는 호출: 토큰에 `ipWhitelist`가 있으면 목록 안의 IP에서 호출할 때 `Authorization` 헤더를 생략할 수 있습니다. 그 IP는 보안 게이트를 통과해 `/mcp`에 접근할 수 있습니다.
+
+원격 MCP 클라이언트(Streamable HTTP를 사용하는 클라이언트 등)는 URL을 `http://192.168.1.2:16680/mcp`로 설정하고 토큰 헤더를 구성하면 됩니다.

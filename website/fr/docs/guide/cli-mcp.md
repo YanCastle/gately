@@ -2,6 +2,8 @@
 
 L'exécutable `gately` intègre deux sous-commandes : `gately ctl` appelle depuis le terminal l'API de gestion d'une instance en cours d'exécution, et `gately mcp` expose les mêmes API sous forme d'outils MCP pour les clients IA. Toutes deux accèdent à l'instance en HTTP avec des [jetons d'API](/fr/docs/reference/api) ; la liste des API provient du `/api/openapi.json` de l'instance et les permissions sont déterminées par le jeton.
 
+L'instance fournit également un service MCP basé sur HTTP : envoyez des requêtes à `/mcp` sur l'adresse de gestion, afin que les clients MCP distants l'utilisent sans lancer de sous-processus.
+
 Par ailleurs, `gately reset-password` et `gately reset-totp` agissent directement sur le répertoire de configuration local, sans passer par l'API, pour récupérer le compte administrateur après un mot de passe oublié ou un authentificateur perdu ; consultez [Réinitialiser le mot de passe et l'authentification à deux facteurs](/fr/docs/guide/install#reset).
 
 Quand une mauvaise configuration rend l’interface d’administration inaccessible, `gately rollback` agit de même sur le serveur pour annuler un enregistrement récent ou la modification en attente ; voir [Retour en arrière en ligne de commande](/fr/docs/guide/configuration#rollback-cli).
@@ -143,3 +145,26 @@ Claude Code s'ajoute en ligne de commande :
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## Service MCP HTTP
+
+L'API de gestion expose un endpoint MCP HTTP sans état sur `/mcp`. Il n'accepte que POST et chaque requête reçoit une seule réponse `application/json` (pas de SSE). Le corps de la requête est un unique message JSON-RPC 2.0, par exemple `initialize`, `notifications/initialized`, `ping`, `tools/list` ou `tools/call`. GET, DELETE et HEAD renvoient 405 avec `Allow: POST`.
+
+Lors de `initialize`, la version du protocole est négociée : `params.protocolVersion` est renvoyé tel quel s'il vaut `2025-06-18`, `2025-03-26` ou `2024-11-05`, sinon `2024-11-05` est renvoyé. Les notifications (sans `id`) renvoient 202 avec un corps vide ; une erreur d'analyse JSON renvoie 400 avec l'erreur JSON-RPC `-32700`.
+
+Deux méthodes d'authentification sont possibles. Avec l'en-tête `Authorization: Bearer gtl_xxx`, le jeton doit être activé et non expiré, et s'il possède une liste blanche d'IP, l'IP source doit y figurer, sinon la requête reçoit 403. Sans jeton, l'accès n'est autorisé que si l'IP source figure dans la liste blanche d'IP d'un ou plusieurs jetons d'API activés et non expirés ; les permissions de tous les jetons correspondants sont alors fusionnées. Sinon, la requête reçoit 401.
+
+La liste des outils est générée à partir du document OpenAPI de l'instance avec les mêmes règles que `gately mcp` et filtrée selon les permissions du jeton actuel ; les opérations d'écriture nécessitent la permission `write` du module correspondant. Les appels d'outils s'exécutent dans le processus via l'API de gestion protégée : ils utilisent donc les mêmes permissions, le même masquage et le même audit que l'API HTTP.
+
+Listez les outils avec curl :
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Appels sans jeton depuis une IP de la liste blanche : si un jeton possède un champ `ipWhitelist`, les requêtes depuis une IP de cette liste peuvent omettre l'en-tête `Authorization`. Cette IP peut ainsi franchir le point d'entrée de sécurité pour accéder à `/mcp`.
+
+Pour un client MCP distant (par exemple un client utilisant Streamable HTTP), définissez l'URL sur `http://192.168.1.2:16680/mcp` et configurez l'en-tête du jeton.

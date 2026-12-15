@@ -15,6 +15,7 @@ Clique em "Novo token" e preencha:
 | Nome | Obrigatório, até 64 caracteres, identifica a finalidade, como "script de monitoramento" |
 | Expiração | Escolha "Nunca expira", 7 dias, 30 dias, 90 dias, 1 ano ou uma data personalizada; um horário personalizado deve ser posterior ao momento atual |
 | Permissões | Obrigatório, selecione pelo menos uma. Um novo token não tem nenhuma permissão por padrão |
+| Lista branca de IP | Opcional, array de strings; um IP ou CIDR por linha (por exemplo `192.168.1.10`, `10.0.0.0/8`), até 50 entradas. Um IP isolado é normalizado para esse endereço e um CIDR para o endereço de rede; deixar vazio significa sem restrição de IP. Depois de definida, o token aceita requisições Bearer apenas a partir de IPs da lista; outros IPs recebem 403 mesmo com o token correto. IPs da lista também podem passar pela entrada de segurança para acessar `/mcp` sem token. Ao editar, omitir o campo `ipWhitelist` mantém o valor atual; envie um array vazio `[]` para limpar. |
 
 Cada instância pode armazenar até 100 tokens.
 
@@ -29,6 +30,8 @@ Envie `Authorization: Bearer <token>` no cabeçalho da requisição:
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+Envie `Authorization: Bearer <token>` no cabeçalho da requisição. Se o token tiver uma lista branca de IP, apenas IPs de origem nela podem usá-lo; outros IPs recebem 403 mesmo com o token correto.
 
 Os corpos das requisições usam `Content-Type: application/json`, e os erros são retornados de forma uniforme como `{"error": "message"}`. Se um token estiver desativado, expirado ou for desconhecido, a requisição ainda é verificada como sessão de login e termina com um erro de não autenticado.
 
@@ -91,6 +94,8 @@ Crie um token separado para cada script, selecione apenas as permissões necess�
 :::
 
 ## OpenAPI e documentação da API
+
+A API de administração também oferece um endpoint MCP HTTP em `/mcp` (JSON-RPC 2.0 apenas POST, retornando `application/json`); veja [CLI e MCP](/pt-BR/docs/guide/cli-mcp).
 
 ### A página de documentação na interface de administração
 

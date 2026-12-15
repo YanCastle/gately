@@ -15,6 +15,7 @@ Click "New Token" and fill in:
 | Name | Required, up to 64 characters, identifies the purpose, such as "monitoring script" |
 | Expiry | Choose "Never expires", 7 days, 30 days, 90 days, 1 year or a custom date; a custom time must be later than now |
 | Permissions | Required, select at least one. A new token has no permissions by default |
+| IP whitelist | Optional string array; one IP or CIDR per line (for example `192.168.1.10`, `10.0.0.0/8`), at most 50 entries. A single IP is normalized to itself and a CIDR to its network address; leaving it empty means no IP restriction. Once set, the token accepts Bearer requests only from whitelisted IPs; other IPs get 403 even with the correct token. Whitelisted IPs can also pass the security gate to access `/mcp` without a token. When editing, omitting the `ipWhitelist` field keeps the current value; send an empty array `[]` to clear it. |
 
 Each instance can store up to 100 tokens.
 
@@ -29,6 +30,8 @@ Send `Authorization: Bearer <token>` in the request header:
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+Send `Authorization: Bearer <token>` in the request header. If the token has an IP whitelist, only source IPs in the whitelist can use it; other IPs get 403 even with the correct token.
 
 Request bodies use `Content-Type: application/json`, and errors are returned uniformly as `{"error": "message"}`. If a token is disabled, expired or unknown, the request is still checked as a login session and ends up with a not-logged-in error.
 
@@ -91,6 +94,8 @@ Create a separate token for each script, select only the permissions it needs, a
 :::
 
 ## OpenAPI and API docs
+
+The management API also provides a `/mcp` HTTP MCP endpoint (POST-only JSON-RPC 2.0 returning `application/json`); see [CLI and MCP](/en/docs/guide/cli-mcp).
 
 ### The docs page in the management UI
 

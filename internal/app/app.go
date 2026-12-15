@@ -25,6 +25,7 @@ import (
 	"github.com/wangwanjie/gately/internal/auth"
 	"github.com/wangwanjie/gately/internal/config"
 	"github.com/wangwanjie/gately/internal/crashlog"
+	"github.com/wangwanjie/gately/internal/ctl"
 	"github.com/wangwanjie/gately/internal/demo"
 	"github.com/wangwanjie/gately/internal/events"
 	"github.com/wangwanjie/gately/internal/fileusers"
@@ -143,9 +144,15 @@ type App struct {
 	// routes 为最近一次构建处理器时登记的全部接口，用于生成 API 文档
 	routes    []routeInfo
 	routeDocs map[string]module.Doc
-	sysLogs   *logbuf.Buffer
-	modules   []*moduleEntry
-	startTime time.Time
+	// apiProtect 是管理 API 的保护链（不含令牌/会话鉴权，身份由调用方注入），供 MCP HTTP 服务在进程内调用接口
+	apiProtect http.Handler
+	// mcpOpsMu 与 mcpOps 缓存从接口文档解析出的可暴露给 MCP 的接口清单
+	mcpOpsMu    sync.Mutex
+	mcpOps      []ctl.Operation
+	mcpOpsReady bool
+	sysLogs     *logbuf.Buffer
+	modules     []*moduleEntry
+	startTime   time.Time
 	// hostStats 采集概览页展示的主机信息，保存上一次采样用于计算使用率与速率
 	hostStats *sysstat.Collector
 	// netTraffic 按小时记录网卡收发流量，概览的“流量统计”据此查询
@@ -529,7 +536,11 @@ func (a *App) Handler() http.Handler {
 	rec.add("GET /api/openapi.json", a.handleOpenAPI, "")
 	a.routes = rec.routes
 	a.routeDocs = rec.docs
-	mux.Handle("/api/", a.requireAuth(a.demoGuard(a.roleGuard(a.defaultPasswordGuard(a.redactReadOnly(a.audit.Middleware(a.demoOverlay(a.confirmGuard(protected)))))))))
+	protect := a.demoGuard(a.roleGuard(a.defaultPasswordGuard(a.redactReadOnly(a.audit.Middleware(a.demoOverlay(a.confirmGuard(protected)))))))
+	a.apiProtect = protect
+	mux.Handle("/api/", a.requireAuth(protect))
+	// MCP HTTP 端点：基于管理接口的动态工具服务，使用 API 令牌或令牌 IP 白名单鉴权（见 mcp.go）
+	mux.HandleFunc("/mcp", a.handleMCP)
 	mux.Handle("/", a.staticHandler())
 	// 压缩放在翻译之外，压缩的是翻译后的最终内容；已预压缩的静态资源自带 Content-Encoding，不会重复压缩
 	// 最外层限制请求体读取速度，登录等未认证接口同样受限

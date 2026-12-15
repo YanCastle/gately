@@ -2,6 +2,8 @@
 
 `gately` 可执行文件内置两个子命令：`gately ctl` 在终端中调用运行中实例的管理 API，`gately mcp` 把同一批接口以 MCP 工具的形式提供给 AI 客户端。两者都通过 HTTP 与 [API 令牌](/docs/reference/api) 访问实例，接口清单来自实例的 `/api/openapi.json`，权限由令牌决定。
 
+实例同时提供基于 HTTP 的 MCP 服务：在管理地址上访问 `/mcp`，无需启动子进程即可被远程 MCP 客户端使用。
+
 另有 `gately reset-password` 与 `gately reset-totp` 直接读写本机配置目录，不经过 API，用于忘记密码或丢失两步验证器时找回管理员账号，见 [重置密码与两步验证](/docs/guide/install#reset)。
 
 配置改坏导致管理界面打不开时，`gately rollback` 同样直接在服务器上撤销最近的配置保存或回滚待确认的变更，见 [命令行回滚](/docs/guide/configuration#rollback-cli)。
@@ -143,3 +145,26 @@ Claude Code 使用命令行添加：
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## HTTP MCP 服务
+
+管理 API 在 `/mcp` 路径提供无状态的 HTTP MCP 端点。它只接受 POST，单次请求返回一条 `application/json` 响应（不是 SSE）；请求体是一条 JSON-RPC 2.0 消息，例如 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。GET、DELETE、HEAD 返回 405 且 `Allow: POST`。
+
+`initialize` 协商协议版本：`params.protocolVersion` 为 `2025-06-18`、`2025-03-26` 或 `2024-11-05` 时原样回显，否则回 `2024-11-05`。通知（无 `id`）返回 202 空响应；JSON 解析失败返回 400 与 JSON-RPC 错误 `-32700`。
+
+鉴权有两种方式：带 `Authorization: Bearer gtl_xxx` 请求头时，令牌必须启用、未过期，且若配置了 IP 白名单，来源 IP 必须在白名单内，否则 403；不带令牌时，仅当来源 IP 命中某个已启用、未过期 API 令牌的 IP 白名单才允许，并使用这些命中令牌权限的并集，否则 401。
+
+工具清单由实例 OpenAPI 文档生成（规则与 `gately mcp` 相同），按当前令牌权限过滤；写操作需要对应模块的 `write` 权限。工具调用在进程内经受保护的管理 API 执行，因此与 HTTP API 使用同样的权限、脱敏与审计。
+
+用 curl 列出工具：
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+白名单 IP 免令牌：如果令牌设置了 `ipWhitelist`，从白名单内 IP 调用时可以省略 `Authorization` 请求头；该 IP 也由此越过安全入口访问 `/mcp`。
+
+远程 MCP 客户端（例如使用 Streamable HTTP 的客户端）把 URL 设为 `http://192.168.1.2:16680/mcp`，并配置令牌请求头即可。

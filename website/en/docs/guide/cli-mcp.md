@@ -2,6 +2,8 @@
 
 The `gately` executable ships with two subcommands: `gately ctl` calls the management API of a running instance from the terminal, and `gately mcp` exposes the same endpoints to AI clients as MCP tools. Both reach the instance over HTTP with an [API token](/en/docs/reference/api). The endpoint list comes from the instance's `/api/openapi.json`, and the token determines the permissions.
 
+An HTTP-based MCP service is also available: send requests to `/mcp` on the management address, so remote MCP clients can connect without launching a subprocess.
+
 In addition, `gately reset-password` and `gately reset-totp` work directly on the local configuration directory without the API, to recover the admin account after a forgotten password or a lost authenticator; see [Reset password and two-factor authentication](/en/docs/guide/install#reset).
 
 When a broken configuration makes the admin UI unreachable, `gately rollback` likewise works on the server to undo a recent config save or roll back the pending change; see [Command-line rollback](/en/docs/guide/configuration#rollback-cli).
@@ -143,3 +145,26 @@ Claude Code adds the server from the command line:
 ```bash
 claude mcp add gately -e GATELY_URL=http://127.0.0.1:16680 -e GATELY_TOKEN=gtl_xxxx -- gately mcp
 ```
+
+## HTTP MCP service
+
+The management API exposes a stateless HTTP MCP endpoint at `/mcp`. It accepts POST only, and each request receives a single `application/json` response (not SSE). The request body is one JSON-RPC 2.0 message, such as `initialize`, `notifications/initialized`, `ping`, `tools/list` or `tools/call`. GET, DELETE and HEAD return 405 with `Allow: POST`.
+
+During `initialize`, the protocol version is negotiated: `params.protocolVersion` is echoed verbatim when it is `2025-06-18`, `2025-03-26` or `2024-11-05`, and otherwise `2024-11-05` is returned. Notifications (no `id`) return 202 with an empty body; a JSON parse failure returns 400 with JSON-RPC error `-32700`.
+
+There are two ways to authenticate. With an `Authorization: Bearer gtl_xxx` header, the token must be enabled and unexpired, and if it has an IP whitelist the source IP must be in that whitelist or the request gets 403. Without a token, access is allowed only when the source IP is in the IP whitelist of one or more enabled, unexpired API tokens; the permissions of the matching tokens are unioned. Otherwise the request gets 401.
+
+The tool list is generated from the instance OpenAPI document with the same rules as `gately mcp`, filtered by the current token permissions; write operations require the corresponding module `write` permission. Tool calls run in-process through the protected management API, so they use the same permissions, data masking and auditing as the HTTP API.
+
+List tools with curl:
+
+```bash
+curl -X POST http://192.168.1.2:16680/mcp \
+  -H 'Authorization: Bearer gtl_xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Tokenless calls from whitelisted IPs: if a token has an `ipWhitelist`, requests from an IP in that list may omit the `Authorization` header; that IP can thereby pass the security gate to access `/mcp`.
+
+For a remote MCP client (for example one using Streamable HTTP), set the URL to `http://192.168.1.2:16680/mcp` and provide the token header.

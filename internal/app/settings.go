@@ -614,6 +614,10 @@ func (a *App) entryPassed(r *http.Request, safePath string) bool {
 	if a.iconKeyValid(r, safePath) || a.tokenPeek(r) || a.publicAuth(r) {
 		return true
 	}
+	// MCP HTTP 端点：来源 IP 命中某个令牌的 IP 白名单时可直接调用，等效于该令牌的凭据
+	if r.URL.Path == mcpPath && a.tokens.WhitelistAllows(httpx.ClientIP(r)) {
+		return true
+	}
 	// 已登录的会话（例如修改安全入口之前登录）仍可访问
 	_, ok := a.auth.Verify(auth.TokenFromRequest(r))
 	return ok

@@ -41,6 +41,11 @@
               <Field :label="t('apiTokens.scopes')" wide>
                 <ScopeTags :scopes="tk.scopes" :titles="domainTitles" />
               </Field>
+              <Field v-if="tk.ipWhitelist?.length" :label="t('apiTokens.ipWhitelist')" wide>
+                <div class="ip-whitelist-tags">
+                  <el-tag v-for="ip in tk.ipWhitelist" :key="ip" size="small" effect="light" class="mono">{{ ip }}</el-tag>
+                </div>
+              </Field>
               <Field :label="t('apiTokens.expiresAt')">
                 <span v-if="!tk.expiresAt" class="muted">{{ t('apiTokens.never') }}</span>
                 <span v-else :class="{ 'text-danger': tk.expired }">{{ fmtTime(tk.expiresAt) }}</span>
@@ -75,21 +80,6 @@
           <el-input v-model="form.name" maxlength="64" :placeholder="t('apiTokens.namePlaceholder')" />
         </el-form-item>
         <GroupInput v-model="form.group" :groups="gl.groupNames.value" />
-        <el-form-item :label="t('apiTokens.expiresAt')">
-          <div class="exp-row">
-            <el-select v-model="form.expiry" class="exp-select">
-              <el-option v-for="o in expiryOptions" :key="o.value" :label="o.label" :value="o.value" />
-            </el-select>
-            <el-date-picker
-              v-if="form.expiry === 'custom'"
-              v-model="form.customDate"
-              type="datetime"
-              :placeholder="t('apiTokens.pickExpiry')"
-              :disabled-date="disablePast"
-              class="exp-date"
-            />
-          </div>
-        </el-form-item>
         <el-form-item :label="t('apiTokens.scopes')" required>
           <div class="perm">
             <div class="perm-presets">
@@ -126,6 +116,33 @@
               {{ t('apiTokens.filesWarn', { modules: filesGranted.join(t('apiTokens.listSep')) }) }}
             </el-alert>
             <div class="form-help">{{ t('apiTokens.permHelp') }}</div>
+          </div>
+        </el-form-item>
+        <el-form-item :label="t('apiTokens.ipWhitelist')">
+          <div class="ip-whitelist-field">
+            <el-input v-model="form.ipWhitelistText" type="textarea" :rows="3" :placeholder="t('apiTokens.ipWhitelistPlaceholder')" />
+            <div class="form-help">{{ t('apiTokens.ipWhitelistTip') }}</div>
+          </div>
+        </el-form-item>
+        <el-form-item :label="t('apiTokens.expiresAt')">
+          <div class="exp-row">
+            <el-select v-model="form.expiry" class="exp-select">
+              <el-option v-for="o in expiryOptions" :key="o.value" :label="o.label" :value="o.value" />
+            </el-select>
+            <el-date-picker
+              v-if="form.expiry === 'custom'"
+              v-model="form.customDate"
+              type="datetime"
+              :placeholder="t('apiTokens.pickExpiry')"
+              :disabled-date="disablePast"
+              class="exp-date"
+            />
+          </div>
+        </el-form-item>
+        <el-form-item :label="t('apiTokens.ipWhitelist')">
+          <div class="ip-whitelist-field">
+            <el-input v-model="form.ipWhitelistText" type="textarea" :rows="3" :placeholder="t('apiTokens.ipWhitelistPlaceholder')" />
+            <div class="form-help">{{ t('apiTokens.ipWhitelistTip') }}</div>
           </div>
         </el-form-item>
         <el-form-item v-if="editingId" :label="t('common.enable')">
@@ -400,7 +417,16 @@ const form = reactive({
   expiry: 'never',
   customDate: null as Date | null,
   enabled: true,
+  ipWhitelistText: '',
 })
+
+// parseIpWhitelist 把文本框内容按换行、逗号、空格或分号切分，忽略空项；合法性交由后端校验
+function parseIpWhitelist(): string[] {
+  return form.ipWhitelistText
+    .split(/[\n,;\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
 
 // 自定义过期时间不能早于今天
 function disablePast(d: Date): boolean {
@@ -416,6 +442,7 @@ function openCreate() {
   form.expiry = '30'
   form.customDate = null
   form.enabled = true
+  form.ipWhitelistText = ''
   // 新建时默认不授予任何权限，避免误给过大权限
   applyPreset('none')
   keptScopes.value = []
@@ -436,6 +463,7 @@ function openEdit(tk: TokenView) {
     form.customDate = null
   }
   scopesToLevels(tk.scopes)
+  form.ipWhitelistText = (tk.ipWhitelist ?? []).join('\n')
   formVisible.value = true
 }
 
@@ -474,7 +502,7 @@ async function submit() {
     ElMessage.warning(t('apiTokens.expiryFuture'))
     return
   }
-  const body: TokenInput = { name, scopes, expiresAt, group: form.group.trim() }
+  const body: TokenInput = { name, scopes, expiresAt, group: form.group.trim(), ipWhitelist: parseIpWhitelist() }
   saving.value = true
   try {
     if (editingId.value) {
@@ -500,7 +528,7 @@ async function submit() {
 async function toggle(tk: TokenView, enabled: boolean) {
   busyId.value = tk.id
   try {
-    const body: TokenInput = { name: tk.name, scopes: tk.scopes, expiresAt: tk.expiresAt, disabled: !enabled }
+    const body: TokenInput = { name: tk.name, scopes: tk.scopes, expiresAt: tk.expiresAt, disabled: !enabled, ipWhitelist: tk.ipWhitelist ?? [] }
     await api.put<TokenView>(`/api/tokens/${encodeURIComponent(tk.id)}`, body)
     ElMessage.success(enabled ? t('common.enabled') : t('apiTokens.disabledMsg'))
   } catch (e) {
@@ -681,6 +709,14 @@ onMounted(load)
 }
 .perm-radio {
   flex-shrink: 0;
+}
+.ip-whitelist-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ip-whitelist-field {
+  width: 100%;
 }
 
 /* 明文对话框 */

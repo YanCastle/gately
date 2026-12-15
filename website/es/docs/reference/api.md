@@ -15,6 +15,7 @@ Pulsa «Nuevo token» y rellena:
 | Nombre | Obligatorio, hasta 64 caracteres, identifica el propósito, como «script de monitorización» |
 | Caducidad | Elige «No caduca», 7 días, 30 días, 90 días, 1 año o una fecha personalizada; una hora personalizada debe ser posterior al momento actual |
 | Permisos | Obligatorio, selecciona al menos uno. Un token nuevo no tiene permisos por defecto |
+| Lista blanca de IP | Opcional, array de cadenas; una IP o CIDR por línea (p. ej. `192.168.1.10`, `10.0.0.0/8`), hasta 50 entradas. Una IP suelta se normaliza a esa dirección y un CIDR a su dirección de red; dejarlo vacío significa sin restricción de IP. Una vez configurada, el token solo acepta peticiones Bearer desde IPs de la lista; otras IPs reciben 403 incluso con el token correcto. Las IPs de la lista también pueden superar la entrada de seguridad para acceder a `/mcp` sin token. Al editar, omitir el campo `ipWhitelist` conserva el valor actual; envía un array vacío `[]` para borrarlo. |
 
 Cada instancia puede almacenar hasta 100 tokens.
 
@@ -29,6 +30,8 @@ Envía `Authorization: Bearer <token>` en la cabecera de la petición:
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+Envía `Authorization: Bearer <token>` en la cabecera de la petición. Si el token tiene una lista blanca de IP, solo las IPs de origen incluidas pueden usarlo; otras IPs reciben 403 incluso con el token correcto.
 
 Los cuerpos de las peticiones usan `Content-Type: application/json`, y los errores se devuelven de forma uniforme como `{"error": "mensaje"}`. Si un token está desactivado, caducado o es desconocido, la petición se comprueba igualmente como sesión de inicio de sesión y termina con un error de no autenticado.
 
@@ -91,6 +94,8 @@ Crea un token independiente para cada script, selecciona solo los permisos que n
 :::
 
 ## OpenAPI y documentación de la API
+
+La API de administración también ofrece un endpoint MCP HTTP en `/mcp` (JSON-RPC 2.0 solo POST que devuelve `application/json`); consulta [CLI y MCP](/es/docs/guide/cli-mcp).
 
 ### La página de documentación en la interfaz de administración
 

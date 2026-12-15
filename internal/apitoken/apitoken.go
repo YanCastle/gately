@@ -50,6 +50,9 @@ type Token struct {
 	// Hint 为明文的前几位与末尾几位，只用于在列表中辨认
 	Hint   string   `json:"hint"`
 	Scopes []string `json:"scopes"`
+	// IPWhitelist 为允许使用该令牌的来源 IP 或 CIDR 网段；为空表示不限制来源 IP。
+	// 设置后，来自白名单之外的请求即使携带令牌也会被拒绝；白名单内的 IP 还可直接调用 MCP 接口（/mcp）。
+	IPWhitelist []string `json:"ipWhitelist,omitempty"`
 	// Legacy 标记由旧版全局令牌迁移而来
 	Legacy    bool       `json:"legacy,omitempty"`
 	Disabled  bool       `json:"disabled,omitempty"`
@@ -62,18 +65,19 @@ type Token struct {
 
 // View 是返回给界面的令牌信息，不含哈希。
 type View struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Group      string     `json:"group"`
-	Hint       string     `json:"hint"`
-	Scopes     []string   `json:"scopes"`
-	Legacy     bool       `json:"legacy"`
-	Disabled   bool       `json:"disabled"`
-	Expired    bool       `json:"expired"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	ExpiresAt  *time.Time `json:"expiresAt"`
-	LastUsedAt *time.Time `json:"lastUsedAt"`
-	LastUsedIP string     `json:"lastUsedIP"`
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Group       string     `json:"group"`
+	Hint        string     `json:"hint"`
+	Scopes      []string   `json:"scopes"`
+	IPWhitelist []string   `json:"ipWhitelist,omitempty"`
+	Legacy      bool       `json:"legacy"`
+	Disabled    bool       `json:"disabled"`
+	Expired     bool       `json:"expired"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	ExpiresAt   *time.Time `json:"expiresAt"`
+	LastUsedAt  *time.Time `json:"lastUsedAt"`
+	LastUsedIP  string     `json:"lastUsedIP"`
 }
 
 type fileData struct {
@@ -178,7 +182,7 @@ func (m *Manager) saveLocked() error {
 
 func (m *Manager) view(t Token) View {
 	return View{
-		ID: t.ID, Name: t.Name, Group: t.Group, Hint: t.Hint, Scopes: slices.Clone(t.Scopes), Legacy: t.Legacy, Disabled: t.Disabled,
+		ID: t.ID, Name: t.Name, Group: t.Group, Hint: t.Hint, Scopes: slices.Clone(t.Scopes), IPWhitelist: slices.Clone(t.IPWhitelist), Legacy: t.Legacy, Disabled: t.Disabled,
 		Expired:   t.ExpiresAt != nil && !m.now().Before(*t.ExpiresAt),
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, LastUsedAt: t.LastUsedAt, LastUsedIP: t.LastUsedIP,
 	}
@@ -205,6 +209,8 @@ type Input struct {
 	// ExpiresAt 为空表示永不过期
 	ExpiresAt *time.Time `json:"expiresAt"`
 	Disabled  bool       `json:"disabled"`
+	// IPWhitelist 为允许使用该令牌的来源 IP 或 CIDR 网段；为空表示不限制来源 IP
+	IPWhitelist []string `json:"ipWhitelist"`
 	// Group 为分组名称；修改时不提供表示保持原分组
 	Group *string `json:"group,omitempty"`
 }
@@ -235,6 +241,11 @@ func (m *Manager) normalize(in *Input, checkExpiry bool) error {
 	}
 	slices.Sort(scopes)
 	in.Scopes = scopes
+	whitelist, err := normalizeIPWhitelist(in.IPWhitelist)
+	if err != nil {
+		return err
+	}
+	in.IPWhitelist = whitelist
 	if in.Group != nil {
 		if err := crud.NormalizeGroup(in.Group); err != nil {
 			return err
@@ -258,7 +269,7 @@ func (m *Manager) Create(in Input) (View, string, error) {
 	}
 	raw := generate()
 	t := Token{ID: newID(), Name: in.Name, Hash: hashOf(raw), Hint: hintOf(raw), Scopes: in.Scopes,
-		Disabled: in.Disabled, CreatedAt: m.now(), ExpiresAt: in.ExpiresAt}
+		IPWhitelist: in.IPWhitelist, Disabled: in.Disabled, CreatedAt: m.now(), ExpiresAt: in.ExpiresAt}
 	if in.Group != nil {
 		t.Group = *in.Group
 	}
@@ -291,11 +302,15 @@ func (m *Manager) Update(id string, in Input) (View, error) {
 	old := m.data.Tokens[i]
 	// 已过期的令牌可以保持原过期时间而只修改其他字段
 	unchanged := in.ExpiresAt != nil && old.ExpiresAt != nil && in.ExpiresAt.Equal(*old.ExpiresAt)
+	// 未提供白名单字段时保持原白名单；提供空数组表示清空白名单
+	if in.IPWhitelist == nil {
+		in.IPWhitelist = old.IPWhitelist
+	}
 	if err := m.normalize(&in, !unchanged); err != nil {
 		return View{}, err
 	}
 	next := old
-	next.Name, next.Scopes, next.ExpiresAt, next.Disabled = in.Name, in.Scopes, in.ExpiresAt, in.Disabled
+	next.Name, next.Scopes, next.IPWhitelist, next.ExpiresAt, next.Disabled = in.Name, in.Scopes, in.IPWhitelist, in.ExpiresAt, in.Disabled
 	if in.Group != nil {
 		next.Group = *in.Group
 	}
@@ -437,6 +452,9 @@ func (m *Manager) Authenticate(raw, ip string) (Token, error) {
 		if t.Disabled || (t.ExpiresAt != nil && !now.Before(*t.ExpiresAt)) {
 			return Token{}, ErrInvalid
 		}
+		if len(t.IPWhitelist) > 0 && !IPAllowed(t.IPWhitelist, ip) {
+			return Token{}, ErrIPNotAllowed
+		}
 		t.LastUsedAt, t.LastUsedIP = &now, ip
 		m.dirty = true
 		// 最近使用信息每分钟最多落盘一次，避免高频调用时频繁写文件
@@ -477,6 +495,27 @@ func (m *Manager) Peek(raw string) bool {
 		if t.Hash == h {
 			return !t.Disabled && (t.ExpiresAt == nil || m.now().Before(*t.ExpiresAt))
 		}
+	}
+	return false
+}
+
+// PeekIP 判断令牌明文当前是否有效且允许来自 ip 的使用（设置了 IP 白名单的令牌要求地址匹配），
+// 不记录最近使用。
+func (m *Manager) PeekIP(raw, ip string) bool {
+	if raw == "" {
+		return false
+	}
+	h := hashOf(raw)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.data.Tokens {
+		if t.Hash != h {
+			continue
+		}
+		if t.Disabled || (t.ExpiresAt != nil && !m.now().Before(*t.ExpiresAt)) {
+			return false
+		}
+		return len(t.IPWhitelist) == 0 || IPAllowed(t.IPWhitelist, ip)
 	}
 	return false
 }

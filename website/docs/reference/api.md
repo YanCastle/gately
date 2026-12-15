@@ -15,6 +15,7 @@ Gately 的管理界面使用的全部接口都可以通过 HTTP 调用。脚本�
 | 名称 | 必填，最长 64 个字符，用于标识用途，如「监控脚本」 |
 | 过期时间 | 可选「永不过期」、7 天、30 天、90 天、1 年或自定义日期；自定义时间必须晚于当前时间 |
 | 权限 | 必填，至少选择一项。新建时默认不授予任何权限 |
+| IP 白名单 | 可选，字符串数组；每行一个 IP 或 CIDR（如 `192.168.1.10`、`10.0.0.0/8`），最多 50 条。单条 IP 规范化为自身，CIDR 规范化为网络地址；留空表示不限制 IP。设置后该令牌只接受来自白名单内 IP 的 Bearer 请求，其它 IP 即使令牌正确也返回 403；白名单 IP 还可越过安全入口免令牌访问 `/mcp`。编辑时不传 `ipWhitelist` 字段保持原值，传空数组 `[]` 才能清空。 |
 
 单个实例最多保存 100 个令牌。
 
@@ -29,6 +30,8 @@ Gately 的管理界面使用的全部接口都可以通过 HTTP 调用。脚本�
 ```bash
 curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 ```
+
+请求头携带 `Authorization: Bearer <令牌>`。若令牌配置了 IP 白名单，只有白名单内的来源 IP 能使用该令牌，其它 IP 即使令牌正确也返回 403。
 
 请求体使用 `Content-Type: application/json`，错误统一返回 `{"error": "说明"}`。令牌被禁用、过期或不存在时，请求继续按登录会话校验，最终返回未登录错误。
 
@@ -91,6 +94,8 @@ curl -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/status
 :::
 
 ## OpenAPI 与接口文档
+
+管理 API 还提供 `/mcp` HTTP MCP 端点（仅 POST 的 JSON-RPC 2.0，返回 `application/json`），配置见[命令行与 MCP](/docs/guide/cli-mcp)。
 
 ### 管理界面里的文档页
 
