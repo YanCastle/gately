@@ -137,6 +137,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/ddns/tasks/{key}/records-layout` | `ddns:write` | 調整任務內解析記錄的順序與分組 |
 | GET | `/api/ddns/providers` | `ddns:read` | 列出支援的 DNS 服務商及其所需參數 |
 | GET | `/api/ddns/netinterfaces` | `ddns:read` | 列出本機網卡及位址 |
+| GET | `/api/ddns/dhcpv6-leases` | `ddns:read` | 列出 OpenWrt 上 odhcpd 目前的 DHCPv6 租約裝置（依 DUID 彙總） |
 | POST | `/api/ddns/iptest` | `ddns:write` | 測試取得公網 IP |
 | POST | `/api/ddns/test-webhook` | 僅登入工作階段 | 用（可以尚未儲存的）任務設定測試呼叫一次 Webhook，回傳變數取值、渲染後的請求與回應 |
 | GET | `/api/ddns/defaults` | `ddns:read` | 讀取 DDNS 預設值 |
@@ -1889,11 +1890,22 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `sample` | boolean |
 | `value` | string |
 
+### ipsource.DHCPv6Device
+
+| 欄位 | 類型 |
+| --- | --- |
+| `address` | string |
+| `addrs` | 陣列 of string |
+| `duid` | string |
+| `hostname` | string |
+| `interface` | string |
+
 ### ipsource.Source
 
 | 欄位 | 類型 |
 | --- | --- |
 | `command` | string |
+| `duid` | string |
 | `enable` | boolean |
 | `interface` | string |
 | `regex` | string |
@@ -3522,6 +3534,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `authUsers` | 陣列 of `webservice.AuthUser` |
 | `autoBanSeconds` | integer |
 | `enable` | boolean |
+| `lanCidrs` | 陣列 of string |
 | `oauthCallbackBase` | string |
 | `oauthProviders` | 陣列 of `thirdauth.Provider` |
 | `oidc` | `webservice.OIDCSettings` |
@@ -4096,6 +4109,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `bemfaTopic` | string |
 | `broadcastIps` | 陣列 of string |
 | `checkAddr` | string |
+| `checkMode` | string |
 | `enable` | boolean |
 | `group` | string |
 | `key` | string |

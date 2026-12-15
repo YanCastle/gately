@@ -39,7 +39,7 @@ func TestNormalizeServePath(t *testing.T) {
 			t.Errorf("%q 应规范化为 %q: %q %v", in, want, got, err)
 		}
 	}
-	for _, in := range []string{"app", "/a b", "/a?x=1", "/a#b", "/" + strings.Repeat("a", 250)} {
+	for _, in := range []string{"app", "/a b", "/a?x=1", "/a#b", "/" + strings.Repeat("a", 250), "/a//b", "/a/../b", "/./a", "/a/.", "//"} {
 		if _, err := normalizeServePath(in); err == nil {
 			t.Errorf("%q 应被拒绝", in)
 		}
@@ -434,6 +434,12 @@ exit 0`, true)
 	if strings.Contains(v.Rules[0].Error, "abc123") || !strings.Contains(v.Rules[0].Error, "https://login.tailscale.com/********") {
 		t.Errorf("无写权限时应隐藏链接路径: %q", v.Rules[0].Error)
 	}
+	// 日志对只读账号与令牌可见，失败原因里的链接同样只保留主机部分
+	for _, e := range m.logs.Since(0) {
+		if strings.Contains(e.Message, "abc123") {
+			t.Errorf("日志不应包含授权链接路径: %q", e.Message)
+		}
+	}
 	// 有写权限时返回完整链接
 	full, _ := m.serveView("a", true)
 	if !strings.Contains(full.Rules[0].Error, "abc123") {
@@ -591,5 +597,60 @@ exit 0`, true)
 	}
 	if after := m.findInstance("a").Serves; !slices.Equal(after, before) {
 		t.Errorf("原样保存不应改动规则:\n%+v\n%+v", before, after)
+	}
+}
+
+// TestServeRemarkRunes 验证备注按字符计数：200 个中文字符可以保存，201 个被拒绝。
+func TestServeRemarkRunes(t *testing.T) {
+	ok := []ServeRule{{Enable: true, Target: "8080", Remark: strings.Repeat("中", 200)}}
+	if _, err := validateServes(ok); err != nil {
+		t.Errorf("200 个中文字符的备注应可保存: %v", err)
+	}
+	bad := []ServeRule{{Enable: true, Target: "8080", Remark: strings.Repeat("中", 201)}}
+	if _, err := validateServes(bad); err == nil {
+		t.Error("超过 200 个字符的备注应被拒绝")
+	}
+}
+
+// TestServeResetOnDisableAndDelete 验证有规则的实例停用或删除时撤销节点上的 Serve / Funnel 配置，
+// 没有规则的实例停用时不动手工配置。
+func TestServeResetOnDisableAndDelete(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("使用 shell 脚本模拟程序")
+	}
+	for _, op := range []string{"disable", "delete", "no-rules"} {
+		t.Run(op, func(t *testing.T) {
+			_, url, calls := startServeModule(t, "case \"$*\" in\n"+runningStatus+"\nesac\nexit 0", true)
+			waitFor(t, "tailscale up 完成", func() bool {
+				b, _ := os.ReadFile(calls)
+				return strings.Contains(string(b), " up ")
+			})
+			want := 0
+			if op != "no-rules" {
+				rules := []ServeRule{{Enable: true, Funnel: true, Target: "8080"}}
+				if code := doJSON(t, "PUT", url+"/serve", map[string]any{"rules": rules}, nil); code != 200 {
+					t.Fatal(code)
+				}
+				waitFor(t, "规则应用", func() bool { return len(serveCalls(calls)) >= 2 })
+				want = 3
+			}
+			switch op {
+			case "delete":
+				if code := doJSON(t, "DELETE", url, nil, nil); code != 200 {
+					t.Fatal(code)
+				}
+			default:
+				if code := doJSON(t, "PUT", url+"/enable", map[string]bool{"enable": false}, nil); code != 200 {
+					t.Fatal(code)
+				}
+			}
+			got := serveCalls(calls)
+			if len(got) != want {
+				t.Fatalf("%s 后的 serve 命令应为 %d 条: %v", op, want, got)
+			}
+			if want > 0 && !strings.HasSuffix(got[2], "serve reset") {
+				t.Errorf("%s 时应撤销 Serve 配置: %v", op, got)
+			}
+		})
 	}
 }

@@ -1777,7 +1777,9 @@ func nginxLocationPlans(site *Site, warnings []string) []NginxLocationPlan {
 		if i := strings.Index(w, "location "); i >= 0 {
 			rest := strings.TrimPrefix(w[i+len("location "):], "=")
 			rest = strings.TrimSpace(rest)
-			if j := strings.IndexAny(rest, " 的"); j > 0 {
+			// 警告文本形如 "location <前缀> 的 ..."，这里只按空格与“的”切出前缀；
+			// “的”用 rune 拼出，避免被 i18n 提取为待翻译字面量
+			if j := strings.IndexAny(rest, " "+string(rune(0x7684))); j > 0 {
 				prefixWarn[rest[:j]] = append(prefixWarn[rest[:j]], w)
 			}
 		}

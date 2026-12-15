@@ -24,7 +24,7 @@ Docker 地址默认为 `unix:///var/run/docker.sock`，可在「系统」标签�
 - **升级 Gately 自身**：对自身容器执行升级时，Gately 先拉取新镜像，有新版本才用当前镜像创建一个临时辅助容器（`<容器名>-upgrade-<时间>`），由它停止旧容器、按原配置创建并启动新容器、删除旧容器，新容器启动失败时恢复旧容器。期间界面显示等待层，Gately 重启后自动刷新；新的 Gately 启动后把辅助容器的输出写入 Docker 管理日志并删除辅助容器。批量升级时自身放在最后，其它容器有失败时不升级自身。辅助容器通过与 Gately 相同的挂载访问 Docker 套接字（如 `/var/run/docker.sock:/var/run/docker.sock`），找不到挂载时升级会被拒绝。不要在 Web 终端的本机 Shell 里执行 `docker compose up -d`、`docker restart` 等命令重建 Gately：Docker 部署时本机 Shell 运行在 Gately 容器内，命令会随 Gately 一起被终止，留下停止的旧容器和带临时名称（`<ID 前缀>_<容器名>`）的新容器；遇到这种情况，在宿主机的 Compose 目录再执行一次 `docker compose up -d` 即可恢复。也可以照常在宿主机上执行 `docker compose pull && docker compose up -d` 升级。
 - **敏感信息**：只读账号与只有 `docker:read` 的 API 令牌查看容器时，环境变量只显示变量名，值、Command、Entrypoint、启动参数以及进程列表中的命令参数显示为 `********`，镜像详情中的环境变量、Cmd、Entrypoint 与构建历史命令同样隐藏（容器提交为镜像时这些配置会原样写入镜像）；有写权限的管理员打开编辑表单时自动读取明文。
 - **新建与编辑**：表单覆盖名称、镜像（可创建前先拉取）、创建后启动、命令与 Entrypoint、环境变量、端口映射（TCP/UDP，可指定宿主 IP）、挂载（目录 bind 与卷 volume，可只读）、主网络与额外网络、固定 IP、别名、重启策略（`no`、`always`、`unless-stopped`、`on-failure` 及最大重试次数）、特权模式、添加或移除能力、设备映射、用户、工作目录、主机名、DNS、标签、内存上限（MB）、CPU 核数、TTY 与保持 stdin。编辑时以原容器配置为基础重建，表单未覆盖的配置项保留原值，重建失败自动回滚；
-- 详情页标签：
+- 点击容器名称打开详情（键盘 Enter/Space 同样可用），详情页标签：
   - 概览：状态、退出码、重启次数、健康状态、网络详情、挂载、所属 Compose 项目与服务；
   - 日志：查看最近日志，可显示时间戳；
   - 终端：在运行中的容器内打开交互终端（默认 `/bin/sh`，可指定命令与用户，配色与 Web 终端的偏好一致）；
@@ -38,7 +38,7 @@ Compose 项目由容器标签 `com.docker.compose.project` 等聚合得到，显
 - 启动、停止、重启、暂停、恢复、`down`（可同时删除命名卷）、查看汇总日志（每行加服务名前缀）；
 - 新建项目：粘贴 compose 内容，Gately 写入配置目录 `compose/<name>/compose.yaml` 并执行 up，此类项目标记为「managed」，可编辑 Compose 文件、保存并应用，也可删除整个项目；
 - 指定项目目录：新建时可填宿主机上的绝对路径，`compose.yaml` 与 `./` 开头的相对路径挂载（如 `./data:/data`）都在该目录下；留空则放在配置目录的 `compose/<name>/`。Gately 运行在容器里时，需把该目录以相同路径挂载进 Gately 容器。指定目录的项目不标记为「managed」，在 Gately 内不能删除；
-- 对已有项目可在线编辑第一个 compose 文件（文件需可写），并选择写回后立即 up；
+- 对已有项目可在线编辑第一个 compose 文件（文件需可写），并选择写回后立即 up；点击项目名称直接打开编辑器，只打开、不保存也不部署；
 - `up`、拉取镜像、构建以及文件读写依赖 `docker compose` 命令行与对 compose 文件路径的访问，不可用时界面提示「未检测到 docker compose 命令」。
 
 ## 镜像

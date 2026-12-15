@@ -137,6 +137,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | PUT | `/api/ddns/tasks/{key}/records-layout` | `ddns:write` | タスク内の DNS レコードの順序とグループを調整 |
 | GET | `/api/ddns/providers` | `ddns:read` | 対応する DNS プロバイダーと必要なパラメーターを一覧表示 |
 | GET | `/api/ddns/netinterfaces` | `ddns:read` | ローカルのネットワークインターフェースとアドレスを一覧表示 |
+| GET | `/api/ddns/dhcpv6-leases` | `ddns:read` | OpenWrt の odhcpd が現在割り当てている DHCPv6 リースのデバイスを一覧表示（DUID ごとに集約） |
 | POST | `/api/ddns/iptest` | `ddns:write` | パブリック IP の取得をテスト |
 | POST | `/api/ddns/test-webhook` | ログインセッションのみ | （未保存でもよい）タスク設定で Webhook を 1 回テスト呼び出しし、変数の値・展開後のリクエスト・レスポンスを返す |
 | GET | `/api/ddns/defaults` | `ddns:read` | DDNS の既定値を読み取り |
@@ -1889,11 +1890,22 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `sample` | boolean |
 | `value` | string |
 
+### ipsource.DHCPv6Device
+
+| フィールド | 型 |
+| --- | --- |
+| `address` | string |
+| `addrs` | 配列 of string |
+| `duid` | string |
+| `hostname` | string |
+| `interface` | string |
+
 ### ipsource.Source
 
 | フィールド | 型 |
 | --- | --- |
 | `command` | string |
+| `duid` | string |
 | `enable` | boolean |
 | `interface` | string |
 | `regex` | string |
@@ -3522,6 +3534,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `authUsers` | 配列 of `webservice.AuthUser` |
 | `autoBanSeconds` | integer |
 | `enable` | boolean |
+| `lanCidrs` | 配列 of string |
 | `oauthCallbackBase` | string |
 | `oauthProviders` | 配列 of `thirdauth.Provider` |
 | `oidc` | `webservice.OIDCSettings` |
@@ -4096,6 +4109,7 @@ curl -X POST -H "Authorization: Bearer gtl_xxxx" http://localhost:16680/api/ddns
 | `bemfaTopic` | string |
 | `broadcastIps` | 配列 of string |
 | `checkAddr` | string |
+| `checkMode` | string |
 | `enable` | boolean |
 | `group` | string |
 | `key` | string |

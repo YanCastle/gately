@@ -8,10 +8,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wangwanjie/gately/internal/auth"
 	"github.com/wangwanjie/gately/internal/crud"
@@ -47,6 +49,9 @@ const maxServeRules = 32
 // serveCmdTimeout 是单条 serve/funnel 命令的最长执行时间：官方控制服务器的 tailnet 未开启 HTTPS 或 Funnel 时
 // 命令会打印开启链接并一直等待。测试中会调小
 var serveCmdTimeout = 25 * time.Second
+
+// serveResetTimeout 是停用或删除实例时撤销 Serve 配置的最长等待时间（期间持有模块锁）
+var serveResetTimeout = 10 * time.Second
 
 // funnelPorts 是 Tailscale 允许 Funnel 使用的端口。
 var funnelPorts = map[int]bool{443: true, 8443: true, 10000: true}
@@ -104,6 +109,10 @@ func normalizeServePath(p string) (string, error) {
 	if len(p) > 200 || strings.ContainsAny(p, " \t\r\n?#") {
 		return "", errors.New("访问路径不能包含空白、? 或 #，且不超过 200 个字符")
 	}
+	// tailscale 只接受规范形式的路径（与 path.Clean 一致，末尾的 / 可保留），否则每次应用都会失败
+	if c := path.Clean(p); c != p && (c == "/" || c+"/" != p) {
+		return "", fmt.Errorf("访问路径不能包含 //、. 或 .. 路径段，可改为 %s", c)
+	}
 	return p, nil
 }
 
@@ -124,7 +133,7 @@ func validateServes(list []ServeRule) ([]ServeRule, error) {
 	protoOf := map[int]string{}
 	for i, r := range list {
 		r.Remark = strings.TrimSpace(r.Remark)
-		if len(r.Remark) > 200 {
+		if utf8.RuneCountInString(r.Remark) > 200 {
 			return nil, fmt.Errorf("第 %d 条规则的备注不能超过 200 个字符", i+1)
 		}
 		r.Proto = strings.ToLower(strings.TrimSpace(r.Proto))
@@ -234,7 +243,7 @@ func (rt *instRuntime) runServe(ctx context.Context, log *logbuf.Logger, cli str
 
 	if msg, _ := runServeCmd(ctx, log, cli, append(append([]string{}, global...), "serve", "reset")); msg != "" {
 		st.err = "清空 Serve 配置失败: " + msg
-		log.Errorf("%s", st.err)
+		log.Errorf("%s", proc.MaskURLPaths(st.err))
 		return
 	}
 	applied := 0
@@ -249,7 +258,7 @@ func (rt *instRuntime) runServe(ctx context.Context, log *logbuf.Logger, cli str
 		if msg != "" {
 			msg = serveHint(msg)
 			st.ruleErr[r.ID] = msg
-			log.Errorf("应用规则 %s %d%s 失败: %s", r.Target, r.Port, r.Path, msg)
+			log.Errorf("应用规则 %s %d%s 失败: %s", r.Target, r.Port, r.Path, proc.MaskURLPaths(msg))
 		} else {
 			applied++
 		}
@@ -300,6 +309,39 @@ func (rt *instRuntime) setServe(s serveState) {
 	rt.serveMu.Lock()
 	rt.serve = s
 	rt.serveMu.Unlock()
+}
+
+// resetServeLocked 在实例停用或删除前撤销它应用过的 Serve / Funnel 配置：系统自带的 tailscaled 不随实例停止，
+// 不撤销的话 Funnel 会继续对公网开放；托管的 tailscaled 的配置也会留在状态目录里。只在实例正在运行且有规则时执行，
+// 没有规则的实例不动用户手工配置的 serve。先取消进行中的应用，避免它在 reset 之后又加回规则。调用方持有 mu。
+func (m *Module) resetServeLocked(rt *instRuntime) {
+	if rt == nil || rt.sig == "" || rt.conflict != "" {
+		return
+	}
+	rt.serveMu.Lock()
+	n := len(rt.serveRules)
+	rt.serveMu.Unlock()
+	if n == 0 {
+		return
+	}
+	in := rt.inst
+	if in.ManageDaemon && !rt.daemon.State().Running {
+		return
+	}
+	if rt.serveStop != nil {
+		rt.serveStop()
+	}
+	dir := m.store.Dir()
+	cli, err := proc.Resolve(m.cfg.Settings.TailscalePath, dir, "tailscale")
+	if err != nil {
+		return
+	}
+	log := m.logs.Logger(cliSource(in.Name))
+	if out, err := proc.Output(serveResetTimeout, cli, append(in.CLIArgs(dir), "serve", "reset"), nil); err != nil {
+		log.Warnf("撤销 Serve / Funnel 配置失败: %s", proc.MaskURLPaths(strings.TrimSpace(string(out))))
+		return
+	}
+	log.Infof("已撤销 Serve / Funnel 配置")
 }
 
 // kickServeLocked 在规则变化后异步重新应用。实例未运行（停用、冲突、启动失败）时规则只保存，
