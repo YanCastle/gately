@@ -1,6 +1,6 @@
 {
   "title": "Bastion SSH",
-  "desc": "Gérez les hôtes backend, les utilisateurs du bastion et les sessions d'accès SSH. Connectez-vous avec l'utilisateur bastion, une at (@) et le nom de l'hôte backend. Sans nom d'hôte, un hôte accessible unique est sélectionné automatiquement ; s'il y en a plusieurs, un choix est proposé.",
+  "desc": "Gérez les hôtes backend, les utilisateurs du bastion et les sessions d'accès SSH. Connectez-vous avec l'utilisateur bastion, une at ({'@'}) et le nom de l'hôte backend. Sans nom d'hôte, un hôte accessible unique est sélectionné automatiquement ; s'il y en a plusieurs, un choix est proposé.",
   "globalSettings": "Paramètres globaux",
   "moduleOffTitle": "Le module Bastion SSH est désactivé",
   "refresh": "Actualiser",
