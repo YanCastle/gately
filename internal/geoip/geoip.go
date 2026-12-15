@@ -54,6 +54,20 @@ type record struct {
 	Registered struct {
 		ISOCode string `maxminddb:"iso_code"`
 	} `maxminddb:"registered_country"`
+	// DB-IP 库把国家代码直接编码为字符串 country_code，没有 country/registered_country 对象。
+	CountryCode string `maxminddb:"country_code"`
+}
+
+// isoCode 返回记录中的 ISO 国家代码，兼容 MaxMind 对象与 DB-IP 字符串两种编码。
+func (r record) isoCode() string {
+	switch {
+	case r.Country.ISOCode != "":
+		return r.Country.ISOCode
+	case r.Registered.ISOCode != "":
+		return r.Registered.ISOCode
+	default:
+		return r.CountryCode
+	}
 }
 
 // Load 打开数据库文件，成功后替换并关闭旧库。
@@ -136,6 +150,13 @@ type cityRecord struct {
 	} `maxminddb:"city"`
 }
 
+// dbipCityRecord 适配 DB-IP 城市库：city/state1 直接是字符串，省与市不在 names 对象里。
+type dbipCityRecord struct {
+	record
+	City   string `maxminddb:"city"`
+	State1 string `maxminddb:"state1"`
+}
+
 // dbLang 把界面语言映射为库中名称使用的语言代码（GeoLite2 / DB-IP 提供 de、en、es、fr、ja、pt-BR、ru、zh-CN）；
 // 繁体中文没有单独的名称，使用简体，其他语言回退到英文。
 func dbLang(lang string) string {
@@ -167,12 +188,18 @@ func (d *DB) Lookup(addr netip.Addr, lang string) Location {
 	}
 	var rec cityRecord
 	if res.Decode(&rec) != nil {
-		return Location{}
+		// DB-IP 城市库的 city 字段为字符串，按 MaxMind 结构解码会失败；回退到 DB-IP 结构。
+		var dbip dbipCityRecord
+		if res.Decode(&dbip) != nil {
+			return Location{}
+		}
+		rec.record = dbip.record
+		rec.City.Names = names{"en": dbip.City}
+		rec.Subdivisions = []struct {
+			Names names `maxminddb:"names"`
+		}{{Names: names{"en": dbip.State1}}}
 	}
-	code := rec.Country.ISOCode
-	if code == "" {
-		code = rec.Registered.ISOCode
-	}
+	code := rec.isoCode()
 	lang = dbLang(lang)
 	loc := Location{Country: strings.ToUpper(code), City: rec.City.Names.pick(lang)}
 	if len(rec.Subdivisions) > 0 {
@@ -199,11 +226,7 @@ func (d *DB) Country(addr netip.Addr) string {
 	if res.Decode(&rec) != nil {
 		return ""
 	}
-	code := rec.Country.ISOCode
-	if code == "" {
-		code = rec.Registered.ISOCode
-	}
-	return strings.ToUpper(code)
+	return strings.ToUpper(rec.isoCode())
 }
 
 // IsLocal 判断地址是否为本机或内网地址，这类地址不会出现在国家库中。

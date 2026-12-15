@@ -184,6 +184,48 @@ func TestLookupCountryDB(t *testing.T) {
 	}
 }
 
+// buildDBIPCityDB 生成 DB-IP 风格城市库：国家代码、省、市均为顶层字符串字段，而非 MaxMind 的嵌套对象。
+func buildDBIPCityDB(t *testing.T) []byte {
+	t.Helper()
+	w, err := mmdbwriter.New(mmdbwriter.Options{DatabaseType: "DBIP-City", RecordSize: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n, _ := net.ParseCIDR("1.0.0.0/24")
+	if err := w.Insert(n, mmdbtype.Map{
+		"country_code": mmdbtype.String("CN"),
+		"state1":       mmdbtype.String("Guangdong"),
+		"city":         mmdbtype.String("Guangzhou"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := w.WriteTo(&buf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestLookupDBIPCity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.mmdb")
+	if _, err := Save(path, bytes.NewReader(buildDBIPCityDB(t))); err != nil {
+		t.Fatal(err)
+	}
+	d := &DB{}
+	if err := d.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	addr := netip.MustParseAddr("1.0.0.1")
+	if got := d.Country(addr); got != "CN" {
+		t.Fatalf("DB-IP 国家代码: got %q want %q", got, "CN")
+	}
+	want := Location{Country: "CN", Region: "Guangdong", City: "Guangzhou"}
+	if got := d.Lookup(addr, "en"); got != want {
+		t.Fatalf("DB-IP 归属地: got %+v want %+v", got, want)
+	}
+}
+
 func TestSaveCompressed(t *testing.T) {
 	raw := buildDB(t)
 	var gz bytes.Buffer
