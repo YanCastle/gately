@@ -93,6 +93,7 @@ const router = createRouter({
         { path: 'protoroute', name: 'protoroute', component: () => import('./views/ProtoRoute.vue'), meta: { titleKey: 'nav.items.protoroute.title' } },
         { path: 'proxy', name: 'proxy', component: () => import('./views/Proxy.vue'), meta: { titleKey: 'nav.items.proxy.title' } },
         { path: 'waf', name: 'waf', component: () => import('./views/WAF.vue'), meta: { titleKey: 'nav.items.waf.title' } },
+        { path: 'firewall', name: 'firewall', component: () => import('./views/Firewall.vue'), meta: { titleKey: 'nav.items.firewall.title' } },
         { path: 'guard', name: 'guard', component: () => import('./views/Guard.vue'), meta: { titleKey: 'nav.items.guard.title' } },
         { path: 'knock', name: 'knock', component: () => import('./views/Knock.vue'), meta: { titleKey: 'nav.items.knock.title' } },
         { path: 'bastion', name: 'bastion', component: () => import('./views/Bastion.vue'), meta: { titleKey: 'nav.items.bastion.title' } },

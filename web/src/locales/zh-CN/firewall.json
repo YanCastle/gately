@@ -1,0 +1,168 @@
+{
+  "title": "防火墙",
+  "desc": "查看与管理 nftables / fw4 / iptables 规则与集合",
+  "status": {
+    "title": "运行状态",
+    "none": "无",
+    "writable": "可写",
+    "readonly": "只读",
+    "detected": "检测到的后端",
+    "unavailable": "不可用",
+    "stats": "统计",
+    "counts": "表 {tables} · 链 {chains} · 规则 {rules} · 集合 {sets}",
+    "persistHint": "持久化提示",
+    "checkedAt": "检测时间",
+    "persist": "保存为开机生效"
+  },
+  "reason": {
+    "title": "当前后端不可用",
+    "hint": "请检查系统防火墙支持与运行权限。",
+    "os": {
+      "title": "系统不支持",
+      "hint": "当前系统没有受支持的防火墙后端。"
+    },
+    "missing": {
+      "title": "缺少防火墙工具",
+      "hint": "请安装 nftables、fw4 或 iptables 工具后重试。"
+    },
+    "permission": {
+      "title": "没有修改权限",
+      "hint": "修改防火墙规则需要 root 权限；Docker 部署需添加 cap_add NET_ADMIN。"
+    },
+    "demo": {
+      "title": "演示模式",
+      "hint": "演示模式只读，不能修改防火墙规则。"
+    },
+    "readonly": {
+      "title": "模块只读",
+      "hint": "模块设置为只读，请在页面设置中开启写入后再修改。"
+    },
+    "error": {
+      "title": "检测失败",
+      "hint": "读取防火墙状态或快照失败，请查看下方错误详情。"
+    }
+  },
+  "tabs": {
+    "rules": "规则",
+    "sets": "集合",
+    "raw": "原始视图"
+  },
+  "rules": {
+    "chainFilter": "按链过滤",
+    "actionFilter": "按动作过滤",
+    "search": "搜索规则",
+    "add": "新增规则",
+    "empty": "暂无规则。调整过滤条件，或新增一条规则。",
+    "count": "{count} 条规则",
+    "pos": "序号",
+    "action": "动作",
+    "match": "匹配条件",
+    "comment": "备注",
+    "hits": "命中（包 / 字节）",
+    "source": "来源",
+    "managed": "Gately 写入",
+    "locked": "只读",
+    "readOnly": "该规则不可编辑",
+    "deleteConfirm": "确定删除这条防火墙规则？",
+    "moveUp": "上移",
+    "moveDown": "下移"
+  },
+  "sets": {
+    "search": "搜索集合",
+    "add": "新建集合",
+    "empty": "暂无集合。",
+    "name": "名称",
+    "type": "类型",
+    "family": "地址族",
+    "table": "表",
+    "count": "元素数",
+    "timeout": "超时",
+    "refs": "引用数",
+    "maxElem": "最大元素",
+    "members": "初始成员",
+    "memberAdd": "添加成员",
+    "memberFlush": "清空",
+    "memberFlushConfirm": "确定清空该集合的全部成员？",
+    "memberValue": "成员",
+    "memberTimeout": "超时",
+    "memberExpires": "到期",
+    "memberHits": "命中（包 / 字节）",
+    "membersPlaceholder": "如 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "支持逗号、空格或换行分隔；可在值后加 :秒 指定超时。",
+    "deleteConfirm": "确定删除这个集合？",
+    "locked": "只读"
+  },
+  "raw": {
+    "help": "按表与链拼装只读规则文本，用于排查后端状态。",
+    "copy": "复制",
+    "copied": "原始规则已复制",
+    "empty": "暂无规则原始文本"
+  },
+  "ruleDialog": {
+    "add": "新增规则",
+    "edit": "编辑规则"
+  },
+  "setDialog": {
+    "add": "新建集合",
+    "edit": "编辑集合"
+  },
+  "fields": {
+    "family": "地址族",
+    "table": "表",
+    "chain": "链",
+    "action": "动作",
+    "target": "目标链",
+    "proto": "协议",
+    "src": "源地址",
+    "dst": "目的地址",
+    "srcSet": "源集合",
+    "dstSet": "目的集合",
+    "srcPort": "源端口",
+    "dstPort": "目的端口",
+    "inIface": "入网卡",
+    "outIface": "出网卡",
+    "ctState": "连接状态",
+    "comment": "备注",
+    "insertPos": "插入位置",
+    "toAddr": "转换地址",
+    "toPort": "转换端口",
+    "name": "名称",
+    "addrPlaceholder": "支持 CIDR，多个用逗号分隔",
+    "portPlaceholder": "如 80 或 1000-2000",
+    "protoPlaceholder": "如 tcp、udp"
+  },
+  "action": {
+    "accept": "允许",
+    "drop": "丢弃",
+    "reject": "拒绝",
+    "jump": "跳转",
+    "goto": "转到",
+    "return": "返回",
+    "log": "日志",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "重定向",
+    "queue": "队列",
+    "mark": "标记"
+  },
+  "validation": {
+    "addr": "地址格式不正确，请使用 IP、CIDR 或 IPv6 地址",
+    "port": "端口必须是 0-65535 的数字或范围",
+    "target": "跳转动作必须填写目标链",
+    "name": "请填写集合名称",
+    "members": "请填写至少一个成员"
+  },
+  "settings": {
+    "button": "设置",
+    "title": "防火墙页面设置",
+    "readOnly": "模块只读模式",
+    "autoPersist": "修改后自动保存生效",
+    "refreshSeconds": "自动刷新间隔",
+    "refreshOff": "不自动刷新",
+    "refreshEvery": "每 {n} 秒"
+  },
+  "saved": "已保存",
+  "deleted": "已删除",
+  "moved": "已移动"
+}

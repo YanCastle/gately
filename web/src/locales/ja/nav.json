@@ -190,6 +190,10 @@
     "bastion": {
       "title": "SSH 踏み台",
       "desc": "バックエンド hosts、踏み台アカウント、SSH アクセス記録を管理"
+    },
+    "firewall": {
+      "title": "ファイアウォール",
+      "desc": "nftables / fw4 / iptables のルールとセットを表示・管理"
     }
   },
   "tabs": {

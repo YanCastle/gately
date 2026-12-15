@@ -1,0 +1,168 @@
+{
+  "title": "ファイアウォール",
+  "desc": "nftables / fw4 / iptables のルールとセットを表示・管理",
+  "status": {
+    "title": "状態",
+    "none": "なし",
+    "writable": "書き込み可",
+    "readonly": "読み取り専用",
+    "detected": "検出されたバックエンド",
+    "unavailable": "利用不可",
+    "stats": "統計",
+    "counts": "テーブル {tables} · チェーン {chains} · ルール {rules} · セット {sets}",
+    "persistHint": "永続化のヒント",
+    "checkedAt": "確認時刻",
+    "persist": "起動時に保存"
+  },
+  "reason": {
+    "title": "バックエンドを利用できません",
+    "hint": "ファイアウォールのサポートと権限を確認してください。",
+    "os": {
+      "title": "OS が未対応",
+      "hint": "このシステムには対応するバックエンドがありません。"
+    },
+    "missing": {
+      "title": "ツールがありません",
+      "hint": "nftables、fw4 または iptables を導入してください。"
+    },
+    "permission": {
+      "title": "権限が不足しています",
+      "hint": "変更には root 権限が必要です。Docker では cap_add NET_ADMIN を追加してください。"
+    },
+    "demo": {
+      "title": "デモモード",
+      "hint": "デモモードでは変更できません。"
+    },
+    "readonly": {
+      "title": "モジュールが読み取り専用",
+      "hint": "ページ設定で書き込みを有効にしてください。"
+    },
+    "error": {
+      "title": "検出に失敗",
+      "hint": "状態またはスナップショットの取得に失敗しました。"
+    }
+  },
+  "tabs": {
+    "rules": "ルール",
+    "sets": "セット",
+    "raw": "生ビュー"
+  },
+  "rules": {
+    "chainFilter": "チェーンで絞り込み",
+    "actionFilter": "アクションで絞り込み",
+    "search": "ルールを検索",
+    "add": "ルールを追加",
+    "empty": "ルールがありません。フィルターを調整するか追加してください。",
+    "count": "{count} 件のルール",
+    "pos": "番号",
+    "action": "アクション",
+    "match": "一致条件",
+    "comment": "コメント",
+    "hits": "ヒット（パケット / バイト）",
+    "source": "来源",
+    "managed": "Gately が書き込み",
+    "locked": "読み取り専用",
+    "readOnly": "このルールは編集できません",
+    "deleteConfirm": "このルールを削除しますか？",
+    "moveUp": "上へ",
+    "moveDown": "下へ"
+  },
+  "sets": {
+    "search": "セットを検索",
+    "add": "セットを追加",
+    "empty": "セットがありません。",
+    "name": "名前",
+    "type": "種類",
+    "family": "ファミリー",
+    "table": "テーブル",
+    "count": "要素数",
+    "timeout": "タイムアウト",
+    "refs": "参照数",
+    "maxElem": "最大要素数",
+    "members": "初期メンバー",
+    "memberAdd": "メンバーを追加",
+    "memberFlush": "クリア",
+    "memberFlushConfirm": "すべてのメンバーをクリアしますか？",
+    "memberValue": "メンバー",
+    "memberTimeout": "タイムアウト",
+    "memberExpires": "有効期限",
+    "memberHits": "ヒット（パケット / バイト）",
+    "membersPlaceholder": "例: 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "カンマ・空白・改行で複数指定できます。:秒 でタイムアウトを指定します。",
+    "deleteConfirm": "このセットを削除しますか？",
+    "locked": "読み取り専用"
+  },
+  "raw": {
+    "help": "トラブルシューティング用の表とチェーン別ルール文です。",
+    "copy": "コピー",
+    "copied": "ルールをコピーしました",
+    "empty": "ルールがありません"
+  },
+  "ruleDialog": {
+    "add": "ルールを追加",
+    "edit": "ルールを編集"
+  },
+  "setDialog": {
+    "add": "セットを追加",
+    "edit": "セットを編集"
+  },
+  "fields": {
+    "family": "ファミリー",
+    "table": "テーブル",
+    "chain": "チェーン",
+    "action": "アクション",
+    "target": "ターゲットチェーン",
+    "proto": "プロトコル",
+    "src": "送信元",
+    "dst": "宛先",
+    "srcSet": "送信元セット",
+    "dstSet": "宛先セット",
+    "srcPort": "送信元ポート",
+    "dstPort": "宛先ポート",
+    "inIface": "入力インターフェース",
+    "outIface": "出力インターフェース",
+    "ctState": "接続状態",
+    "comment": "コメント",
+    "insertPos": "挿入位置",
+    "toAddr": "変換先アドレス",
+    "toPort": "変換先ポート",
+    "name": "名前",
+    "addrPlaceholder": "CIDR 対応。複数はカンマ区切り",
+    "portPlaceholder": "例: 80 または 1000-2000",
+    "protoPlaceholder": "例: tcp、udp"
+  },
+  "action": {
+    "accept": "許可",
+    "drop": "破棄",
+    "reject": "拒否",
+    "jump": "ジャンプ",
+    "goto": "ゴートゥー",
+    "return": "リターン",
+    "log": "ログ",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "リダイレクト",
+    "queue": "キュー",
+    "mark": "マーク"
+  },
+  "validation": {
+    "addr": "アドレス形式が正しくありません",
+    "port": "ポートは 0-65535 の数値または範囲で指定してください",
+    "target": "ジャンプにはターゲットチェーンが必要です",
+    "name": "セット名を入力してください",
+    "members": "メンバーを至少入力してください"
+  },
+  "settings": {
+    "button": "設定",
+    "title": "ファイアウォール設定",
+    "readOnly": "モジュールを読み取り専用にする",
+    "autoPersist": "変更後に自動保存する",
+    "refreshSeconds": "自動更新間隔",
+    "refreshOff": "更新しない",
+    "refreshEvery": "{n} 秒ごと"
+  },
+  "saved": "保存しました",
+  "deleted": "削除しました",
+  "moved": "移動しました"
+}

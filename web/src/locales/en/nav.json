@@ -190,6 +190,10 @@
     "bastion": {
       "title": "SSH Bastion",
       "desc": "Manage backend hosts, bastion users and SSH access records"
+    },
+    "firewall": {
+      "title": "Firewall",
+      "desc": "View and manage nftables / fw4 / iptables rules and sets"
     }
   },
   "tabs": {

@@ -1,0 +1,168 @@
+{
+  "title": "Firewall",
+  "desc": "nftables-/fw4-/iptables-Regeln und -Sets ansehen und verwalten",
+  "status": {
+    "title": "Status",
+    "none": "Keiner",
+    "writable": "Beschreibbar",
+    "readonly": "Schreibgeschützt",
+    "detected": "Erkannte Backends",
+    "unavailable": "nicht verfügbar",
+    "stats": "Statistik",
+    "counts": "{tables} Tabellen · {chains} Chains · {rules} Regeln · {sets} Sets",
+    "persistHint": "Persistenz-Hinweis",
+    "checkedAt": "Geprüft am",
+    "persist": "Beim Booten speichern"
+  },
+  "reason": {
+    "title": "Backend nicht verfügbar",
+    "hint": "Unterstützung und Berechtigungen prüfen.",
+    "os": {
+      "title": "OS nicht unterstützt",
+      "hint": "Kein unterstütztes Firewall-Backend vorhanden."
+    },
+    "missing": {
+      "title": "Firewall-Werkzeuge fehlen",
+      "hint": "Installieren Sie nftables, fw4 oder iptables."
+    },
+    "permission": {
+      "title": "Keine Schreibberechtigung",
+      "hint": "Änderungen benötigen root; Docker benötigt cap_add NET_ADMIN."
+    },
+    "demo": {
+      "title": "Demomodus",
+      "hint": "Im Demomodus sind keine Änderungen möglich."
+    },
+    "readonly": {
+      "title": "Modul schreibgeschützt",
+      "hint": "Aktivieren Sie das Schreiben in den Seiteneinstellungen."
+    },
+    "error": {
+      "title": "Erkennung fehlgeschlagen",
+      "hint": "Status oder Snapshot konnte nicht gelesen werden."
+    }
+  },
+  "tabs": {
+    "rules": "Regeln",
+    "sets": "Sets",
+    "raw": "Rohansicht"
+  },
+  "rules": {
+    "chainFilter": "Nach Chain filtern",
+    "actionFilter": "Nach Aktion filtern",
+    "search": "Regeln suchen",
+    "add": "Regel hinzufügen",
+    "empty": "Keine Regeln. Filter anpassen oder Regel hinzufügen.",
+    "count": "{count} Regeln",
+    "pos": "Nr.",
+    "action": "Aktion",
+    "match": "Bedingungen",
+    "comment": "Kommentar",
+    "hits": "Treffer (Pakete / Bytes)",
+    "source": "Quelle",
+    "managed": "Von Gately geschrieben",
+    "locked": "Schreibgeschützt",
+    "readOnly": "Diese Regel ist nicht bearbeitbar",
+    "deleteConfirm": "Diese Firewall-Regel löschen?",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten"
+  },
+  "sets": {
+    "search": "Sets suchen",
+    "add": "Set hinzufügen",
+    "empty": "Keine Sets.",
+    "name": "Name",
+    "type": "Typ",
+    "family": "Familie",
+    "table": "Tabelle",
+    "count": "Elemente",
+    "timeout": "Zeitlimit",
+    "refs": "Referenzen",
+    "maxElem": "Max. Elemente",
+    "members": "Anfangsmitglieder",
+    "memberAdd": "Mitglieder hinzufügen",
+    "memberFlush": "Leeren",
+    "memberFlushConfirm": "Alle Mitglieder dieses Sets löschen?",
+    "memberValue": "Mitglied",
+    "memberTimeout": "Zeitlimit",
+    "memberExpires": "Ablauf",
+    "memberHits": "Treffer (Pakete / Bytes)",
+    "membersPlaceholder": "z. B. 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "Mit Komma, Leerzeichen oder Zeilenumbruch trennen; :Sekunden für Zeitlimit.",
+    "deleteConfirm": "Dieses Set löschen?",
+    "locked": "Schreibgeschützt"
+  },
+  "raw": {
+    "help": "Zur Fehlersuche: schreibgeschützter Regeltext nach Tabelle und Chain.",
+    "copy": "Kopieren",
+    "copied": "Regeln kopiert",
+    "empty": "Kein Regeltext"
+  },
+  "ruleDialog": {
+    "add": "Regel hinzufügen",
+    "edit": "Regel bearbeiten"
+  },
+  "setDialog": {
+    "add": "Set hinzufügen",
+    "edit": "Set bearbeiten"
+  },
+  "fields": {
+    "family": "Familie",
+    "table": "Tabelle",
+    "chain": "Chain",
+    "action": "Aktion",
+    "target": "Ziel-Chain",
+    "proto": "Protokoll",
+    "src": "Quelle",
+    "dst": "Ziel",
+    "srcSet": "Quell-Set",
+    "dstSet": "Ziel-Set",
+    "srcPort": "Quellport",
+    "dstPort": "Zielport",
+    "inIface": "Eingangsschnittstelle",
+    "outIface": "Ausgangsschnittstelle",
+    "ctState": "Verbindungsstatus",
+    "comment": "Kommentar",
+    "insertPos": "Einfügeposition",
+    "toAddr": "Übersetzungsadresse",
+    "toPort": "Übersetzungsport",
+    "name": "Name",
+    "addrPlaceholder": "CIDR möglich, mehrere mit Komma",
+    "portPlaceholder": "z. B. 80 oder 1000-2000",
+    "protoPlaceholder": "z. B. tcp, udp"
+  },
+  "action": {
+    "accept": "Akzeptieren",
+    "drop": "Verwerfen",
+    "reject": "Ablehnen",
+    "jump": "Sprung",
+    "goto": "Goto",
+    "return": "Rückkehr",
+    "log": "Protokoll",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "Weiterleitung",
+    "queue": "Warteschlange",
+    "mark": "Markierung"
+  },
+  "validation": {
+    "addr": "Ungültige Adresse; IP, CIDR oder IPv6 verwenden",
+    "port": "Port muss 0-65535 oder ein gültiger Bereich sein",
+    "target": "Sprungaktion benötigt eine Ziel-Chain",
+    "name": "Set-Namen eingeben",
+    "members": "Mindestens ein Mitglied eingeben"
+  },
+  "settings": {
+    "button": "Einstellungen",
+    "title": "Firewall-Einstellungen",
+    "readOnly": "Modul schreibgeschützt",
+    "autoPersist": "Änderungen automatisch speichern",
+    "refreshSeconds": "Auto-Aktualisierung",
+    "refreshOff": "Aus",
+    "refreshEvery": "Alle {n} s"
+  },
+  "saved": "Gespeichert",
+  "deleted": "Gelöscht",
+  "moved": "Verschoben"
+}

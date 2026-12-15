@@ -1,0 +1,168 @@
+{
+  "title": "Firewall",
+  "desc": "Ver e gerenciar regras e conjuntos nftables / fw4 / iptables",
+  "status": {
+    "title": "Status",
+    "none": "Nenhum",
+    "writable": "Gravável",
+    "readonly": "Somente leitura",
+    "detected": "Backends detectados",
+    "unavailable": "indisponível",
+    "stats": "Estatísticas",
+    "counts": "{tables} tabelas · {chains} cadeias · {rules} regras · {sets} conjuntos",
+    "persistHint": "Dica de persistência",
+    "checkedAt": "Verificado em",
+    "persist": "Salvar na inicialização"
+  },
+  "reason": {
+    "title": "Backend indisponível",
+    "hint": "Verifique o suporte e as permissões.",
+    "os": {
+      "title": "SO não suportado",
+      "hint": "Nenhum backend suportado neste sistema."
+    },
+    "missing": {
+      "title": "Ferramentas ausentes",
+      "hint": "Instale nftables, fw4 ou iptables."
+    },
+    "permission": {
+      "title": "Sem permissão de escrita",
+      "hint": "É necessário root; no Docker use cap_add NET_ADMIN."
+    },
+    "demo": {
+      "title": "Modo demonstração",
+      "hint": "O modo demonstração é somente leitura."
+    },
+    "readonly": {
+      "title": "Módulo somente leitura",
+      "hint": "Ative a escrita nas configurações da página."
+    },
+    "error": {
+      "title": "Falha ao detectar",
+      "hint": "Não foi possível ler o status ou o snapshot."
+    }
+  },
+  "tabs": {
+    "rules": "Regras",
+    "sets": "Conjuntos",
+    "raw": "Visão bruta"
+  },
+  "rules": {
+    "chainFilter": "Filtrar por cadeia",
+    "actionFilter": "Filtrar por ação",
+    "search": "Buscar regras",
+    "add": "Adicionar regra",
+    "empty": "Nenhuma regra. Ajuste os filtros ou adicione uma regra.",
+    "count": "{count} regras",
+    "pos": "N.º",
+    "action": "Ação",
+    "match": "Condições",
+    "comment": "Comentário",
+    "hits": "Acertos (pacotes / bytes)",
+    "source": "Origem",
+    "managed": "Escrito pelo Gately",
+    "locked": "Somente leitura",
+    "readOnly": "Esta regra não pode ser editada",
+    "deleteConfirm": "Excluir esta regra de firewall?",
+    "moveUp": "Mover para cima",
+    "moveDown": "Mover para baixo"
+  },
+  "sets": {
+    "search": "Buscar conjuntos",
+    "add": "Novo conjunto",
+    "empty": "Nenhum conjunto.",
+    "name": "Nome",
+    "type": "Tipo",
+    "family": "Família",
+    "table": "Tabela",
+    "count": "Elementos",
+    "timeout": "Tempo limite",
+    "refs": "Referências",
+    "maxElem": "Máx. elementos",
+    "members": "Membros iniciais",
+    "memberAdd": "Adicionar membros",
+    "memberFlush": "Limpar",
+    "memberFlushConfirm": "Limpar todos os membros deste conjunto?",
+    "memberValue": "Membro",
+    "memberTimeout": "Tempo limite",
+    "memberExpires": "Expira",
+    "memberHits": "Acertos (pacotes / bytes)",
+    "membersPlaceholder": "ex.: 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "Separe por vírgulas, espaços ou quebras de linha; use :segundos.",
+    "deleteConfirm": "Excluir este conjunto?",
+    "locked": "Somente leitura"
+  },
+  "raw": {
+    "help": "Texto de regras somente leitura, agrupado por tabela e cadeia.",
+    "copy": "Copiar",
+    "copied": "Regras copiadas",
+    "empty": "Nenhum texto de regra"
+  },
+  "ruleDialog": {
+    "add": "Adicionar regra",
+    "edit": "Editar regra"
+  },
+  "setDialog": {
+    "add": "Novo conjunto",
+    "edit": "Editar conjunto"
+  },
+  "fields": {
+    "family": "Família",
+    "table": "Tabela",
+    "chain": "Cadeia",
+    "action": "Ação",
+    "target": "Cadeia de destino",
+    "proto": "Protocolo",
+    "src": "Origem",
+    "dst": "Destino",
+    "srcSet": "Conjunto de origem",
+    "dstSet": "Conjunto de destino",
+    "srcPort": "Porta de origem",
+    "dstPort": "Porta de destino",
+    "inIface": "Interface de entrada",
+    "outIface": "Interface de saída",
+    "ctState": "Estado da conexão",
+    "comment": "Comentário",
+    "insertPos": "Posição de inserção",
+    "toAddr": "Endereço de tradução",
+    "toPort": "Porta de tradução",
+    "name": "Nome",
+    "addrPlaceholder": "CIDR aceito; separe vários com vírgulas",
+    "portPlaceholder": "ex.: 80 ou 1000-2000",
+    "protoPlaceholder": "ex.: tcp, udp"
+  },
+  "action": {
+    "accept": "Aceitar",
+    "drop": "Descartar",
+    "reject": "Rejeitar",
+    "jump": "Salto",
+    "goto": "Goto",
+    "return": "Retorno",
+    "log": "Registro",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "Redirecionar",
+    "queue": "Fila",
+    "mark": "Marca"
+  },
+  "validation": {
+    "addr": "Endereço inválido; use IP, CIDR ou IPv6",
+    "port": "A porta deve estar entre 0 e 65535",
+    "target": "A ação salto requer uma cadeia de destino",
+    "name": "Informe um nome de conjunto",
+    "members": "Informe pelo menos um membro"
+  },
+  "settings": {
+    "button": "Configurações",
+    "title": "Configurações do firewall",
+    "readOnly": "Módulo somente leitura",
+    "autoPersist": "Salvar alterações automaticamente",
+    "refreshSeconds": "Intervalo de atualização",
+    "refreshOff": "Desativado",
+    "refreshEvery": "A cada {n} s"
+  },
+  "saved": "Salvo",
+  "deleted": "Excluído",
+  "moved": "Movido"
+}

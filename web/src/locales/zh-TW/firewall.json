@@ -1,0 +1,168 @@
+{
+  "title": "防火牆",
+  "desc": "檢視與管理 nftables / fw4 / iptables 規則與集合",
+  "status": {
+    "title": "運行狀態",
+    "none": "無",
+    "writable": "可寫入",
+    "readonly": "唯讀",
+    "detected": "偵測到的後端",
+    "unavailable": "不可用",
+    "stats": "統計",
+    "counts": "表 {tables} · 鏈 {chains} · 規則 {rules} · 集合 {sets}",
+    "persistHint": "持久化提示",
+    "checkedAt": "檢測時間",
+    "persist": "儲存為開機生效"
+  },
+  "reason": {
+    "title": "目前後端不可用",
+    "hint": "請檢查系統防火牆支援與執行權限。",
+    "os": {
+      "title": "系統不支援",
+      "hint": "目前系統沒有支援的防火牆後端。"
+    },
+    "missing": {
+      "title": "缺少防火牆工具",
+      "hint": "請安裝 nftables、fw4 或 iptables 後重試。"
+    },
+    "permission": {
+      "title": "沒有修改權限",
+      "hint": "修改防火牆規則需要 root 權限；Docker 部署需加入 cap_add NET_ADMIN。"
+    },
+    "demo": {
+      "title": "演示模式",
+      "hint": "演示模式為唯讀，無法修改防火牆規則。"
+    },
+    "readonly": {
+      "title": "模組唯讀",
+      "hint": "模組設定為唯讀，請先在頁面設定中開啟寫入。"
+    },
+    "error": {
+      "title": "檢測失敗",
+      "hint": "讀取防火牆狀態或快照失敗，請查看下方錯誤詳情。"
+    }
+  },
+  "tabs": {
+    "rules": "規則",
+    "sets": "集合",
+    "raw": "原始視圖"
+  },
+  "rules": {
+    "chainFilter": "依鏈篩選",
+    "actionFilter": "依動作篩選",
+    "search": "搜尋規則",
+    "add": "新增規則",
+    "empty": "暫無規則。請調整篩選條件或新增規則。",
+    "count": "{count} 條規則",
+    "pos": "序號",
+    "action": "動作",
+    "match": "比對條件",
+    "comment": "備註",
+    "hits": "命中（封包 / 位元組）",
+    "source": "來源",
+    "managed": "Gately 寫入",
+    "locked": "唯讀",
+    "readOnly": "此規則不可編輯",
+    "deleteConfirm": "確定刪除這條防火牆規則？",
+    "moveUp": "上移",
+    "moveDown": "下移"
+  },
+  "sets": {
+    "search": "搜尋集合",
+    "add": "新增集合",
+    "empty": "暫無集合。",
+    "name": "名稱",
+    "type": "類型",
+    "family": "位址族",
+    "table": "表",
+    "count": "元素數",
+    "timeout": "逾時",
+    "refs": "參考數",
+    "maxElem": "最大元素",
+    "members": "初始成員",
+    "memberAdd": "新增成員",
+    "memberFlush": "清空",
+    "memberFlushConfirm": "確定清空此集合的所有成員？",
+    "memberValue": "成員",
+    "memberTimeout": "逾時",
+    "memberExpires": "到期",
+    "memberHits": "命中（封包 / 位元組）",
+    "membersPlaceholder": "如 1.2.3.4、10.0.0.0/8:600",
+    "membersHelp": "支援逗號、空格或換行分隔；可在值後加 :秒 指定逾時。",
+    "deleteConfirm": "確定刪除這個集合？",
+    "locked": "唯讀"
+  },
+  "raw": {
+    "help": "依表與鏈組合的唯讀規則文字，用於排查後端狀態。",
+    "copy": "複製",
+    "copied": "原始規則已複製",
+    "empty": "暫無規則原始文字"
+  },
+  "ruleDialog": {
+    "add": "新增規則",
+    "edit": "編輯規則"
+  },
+  "setDialog": {
+    "add": "新增集合",
+    "edit": "編輯集合"
+  },
+  "fields": {
+    "family": "位址族",
+    "table": "表",
+    "chain": "鏈",
+    "action": "動作",
+    "target": "目標鏈",
+    "proto": "協定",
+    "src": "來源位址",
+    "dst": "目的地位址",
+    "srcSet": "來源集合",
+    "dstSet": "目的集合",
+    "srcPort": "來源連接埠",
+    "dstPort": "目的連接埠",
+    "inIface": "入網卡",
+    "outIface": "出網卡",
+    "ctState": "連線狀態",
+    "comment": "備註",
+    "insertPos": "插入位置",
+    "toAddr": "轉換位址",
+    "toPort": "轉換連接埠",
+    "name": "名稱",
+    "addrPlaceholder": "支援 CIDR，多個以逗號分隔",
+    "portPlaceholder": "如 80 或 1000-2000",
+    "protoPlaceholder": "如 tcp、udp"
+  },
+  "action": {
+    "accept": "允許",
+    "drop": "丟棄",
+    "reject": "拒絕",
+    "jump": "跳轉",
+    "goto": "移至",
+    "return": "返回",
+    "log": "日誌",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "重新導向",
+    "queue": "佇列",
+    "mark": "標記"
+  },
+  "validation": {
+    "addr": "位址格式不正確，請使用 IP、CIDR 或 IPv6 位址",
+    "port": "連接埠必須是 0-65535 的數字或範圍",
+    "target": "跳轉動作必須填寫目標鏈",
+    "name": "請填寫集合名稱",
+    "members": "請填寫至少一個成員"
+  },
+  "settings": {
+    "button": "設定",
+    "title": "防火牆頁面設定",
+    "readOnly": "模組唯讀模式",
+    "autoPersist": "修改後自動儲存生效",
+    "refreshSeconds": "自動重新整理間隔",
+    "refreshOff": "不自動重新整理",
+    "refreshEvery": "每 {n} 秒"
+  },
+  "saved": "已儲存",
+  "deleted": "已刪除",
+  "moved": "已移動"
+}

@@ -1,0 +1,168 @@
+{
+  "title": "Pare-feu",
+  "desc": "Afficher et gérer les règles et ensembles nftables / fw4 / iptables",
+  "status": {
+    "title": "État",
+    "none": "Aucun",
+    "writable": "Accessible en écriture",
+    "readonly": "Lecture seule",
+    "detected": "Backends détectés",
+    "unavailable": "indisponible",
+    "stats": "Statistiques",
+    "counts": "{tables} tables · {chains} chaînes · {rules} règles · {sets} ensembles",
+    "persistHint": "Indice de persistance",
+    "checkedAt": "Vérifié le",
+    "persist": "Enregistrer au démarrage"
+  },
+  "reason": {
+    "title": "Backend indisponible",
+    "hint": "Vérifiez la prise en charge et les permissions.",
+    "os": {
+      "title": "OS non pris en charge",
+      "hint": "Aucun backend pris en charge sur ce système."
+    },
+    "missing": {
+      "title": "Outils manquants",
+      "hint": "Installez nftables, fw4 ou iptables."
+    },
+    "permission": {
+      "title": "Permissions insuffisantes",
+      "hint": "root est requis ; Docker nécessite cap_add NET_ADMIN."
+    },
+    "demo": {
+      "title": "Mode démo",
+      "hint": "Le mode démo est en lecture seule."
+    },
+    "readonly": {
+      "title": "Module en lecture seule",
+      "hint": "Activez l’écriture dans les paramètres de la page."
+    },
+    "error": {
+      "title": "Détection échouée",
+      "hint": "Impossible de lire l’état ou l’instantané."
+    }
+  },
+  "tabs": {
+    "rules": "Règles",
+    "sets": "Ensembles",
+    "raw": "Vue brute"
+  },
+  "rules": {
+    "chainFilter": "Filtrer par chaîne",
+    "actionFilter": "Filtrer par action",
+    "search": "Rechercher des règles",
+    "add": "Ajouter une règle",
+    "empty": "Aucune règle. Ajustez les filtres ou ajoutez une règle.",
+    "count": "{count} règles",
+    "pos": "N°",
+    "action": "Action",
+    "match": "Conditions",
+    "comment": "Commentaire",
+    "hits": "Occurrences (paquets / octets)",
+    "source": "Source",
+    "managed": "Écrit par Gately",
+    "locked": "Lecture seule",
+    "readOnly": "Cette règle n’est pas modifiable",
+    "deleteConfirm": "Supprimer cette règle pare-feu ?",
+    "moveUp": "Monter",
+    "moveDown": "Descendre"
+  },
+  "sets": {
+    "search": "Rechercher des ensembles",
+    "add": "Nouvel ensemble",
+    "empty": "Aucun ensemble.",
+    "name": "Nom",
+    "type": "Type",
+    "family": "Famille",
+    "table": "Table",
+    "count": "Éléments",
+    "timeout": "Délai",
+    "refs": "Références",
+    "maxElem": "Max. éléments",
+    "members": "Membres initiaux",
+    "memberAdd": "Ajouter des membres",
+    "memberFlush": "Vider",
+    "memberFlushConfirm": "Vider tous les membres de cet ensemble ?",
+    "memberValue": "Membre",
+    "memberTimeout": "Délai",
+    "memberExpires": "Expiration",
+    "memberHits": "Occurrences (paquets / octets)",
+    "membersPlaceholder": "ex. 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "Séparez par virgules, espaces ou retours à la ligne ; ajoutez :secondes.",
+    "deleteConfirm": "Supprimer cet ensemble ?",
+    "locked": "Lecture seule"
+  },
+  "raw": {
+    "help": "Texte des règles en lecture seule, regroupé par table et chaîne.",
+    "copy": "Copier",
+    "copied": "Règles copiées",
+    "empty": "Aucun texte de règle"
+  },
+  "ruleDialog": {
+    "add": "Ajouter une règle",
+    "edit": "Modifier la règle"
+  },
+  "setDialog": {
+    "add": "Nouvel ensemble",
+    "edit": "Modifier l’ensemble"
+  },
+  "fields": {
+    "family": "Famille",
+    "table": "Table",
+    "chain": "Chaîne",
+    "action": "Action",
+    "target": "Chaîne cible",
+    "proto": "Protocole",
+    "src": "Source",
+    "dst": "Destination",
+    "srcSet": "Ensemble source",
+    "dstSet": "Ensemble destination",
+    "srcPort": "Port source",
+    "dstPort": "Port destination",
+    "inIface": "Interface d’entrée",
+    "outIface": "Interface de sortie",
+    "ctState": "État de connexion",
+    "comment": "Commentaire",
+    "insertPos": "Position d’insertion",
+    "toAddr": "Adresse de traduction",
+    "toPort": "Port de traduction",
+    "name": "Nom",
+    "addrPlaceholder": "CIDR accepté, plusieurs valeurs séparées par des virgules",
+    "portPlaceholder": "ex. 80 ou 1000-2000",
+    "protoPlaceholder": "ex. tcp, udp"
+  },
+  "action": {
+    "accept": "Accepter",
+    "drop": "Rejeter",
+    "reject": "Refuser",
+    "jump": "Saut",
+    "goto": "Goto",
+    "return": "Retour",
+    "log": "Journal",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "Redirection",
+    "queue": "File",
+    "mark": "Marque"
+  },
+  "validation": {
+    "addr": "Adresse invalide ; utilisez IP, CIDR ou IPv6",
+    "port": "Le port doit être compris entre 0 et 65535",
+    "target": "L’action saut nécessite une chaîne cible",
+    "name": "Saisissez un nom d’ensemble",
+    "members": "Saisissez au moins un membre"
+  },
+  "settings": {
+    "button": "Paramètres",
+    "title": "Paramètres du pare-feu",
+    "readOnly": "Module en lecture seule",
+    "autoPersist": "Enregistrer automatiquement les modifications",
+    "refreshSeconds": "Intervalle d’actualisation",
+    "refreshOff": "Désactivé",
+    "refreshEvery": "Toutes les {n} s"
+  },
+  "saved": "Enregistré",
+  "deleted": "Supprimé",
+  "moved": "Déplacé"
+}

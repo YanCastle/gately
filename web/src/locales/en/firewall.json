@@ -1,0 +1,168 @@
+{
+  "title": "Firewall",
+  "desc": "View and manage nftables / fw4 / iptables rules and sets",
+  "status": {
+    "title": "Status",
+    "none": "None",
+    "writable": "Writable",
+    "readonly": "Read-only",
+    "detected": "Detected backends",
+    "unavailable": "unavailable",
+    "stats": "Statistics",
+    "counts": "{tables} tables · {chains} chains · {rules} rules · {sets} sets",
+    "persistHint": "Persistence hint",
+    "checkedAt": "Checked at",
+    "persist": "Persist on boot"
+  },
+  "reason": {
+    "title": "Backend unavailable",
+    "hint": "Check firewall support and runtime permissions.",
+    "os": {
+      "title": "Unsupported OS",
+      "hint": "No supported firewall backend is available on this system."
+    },
+    "missing": {
+      "title": "Firewall tools missing",
+      "hint": "Install nftables, fw4 or iptables and try again."
+    },
+    "permission": {
+      "title": "No write permission",
+      "hint": "Changing firewall rules requires root; Docker needs cap_add NET_ADMIN."
+    },
+    "demo": {
+      "title": "Demo mode",
+      "hint": "Demo mode is read-only and firewall rules cannot be changed."
+    },
+    "readonly": {
+      "title": "Read-only module",
+      "hint": "This module is read-only. Enable writing in page settings before editing."
+    },
+    "error": {
+      "title": "Detection failed",
+      "hint": "Failed to read firewall status or snapshot; see the error below."
+    }
+  },
+  "tabs": {
+    "rules": "Rules",
+    "sets": "Sets",
+    "raw": "Raw view"
+  },
+  "rules": {
+    "chainFilter": "Filter by chain",
+    "actionFilter": "Filter by action",
+    "search": "Search rules",
+    "add": "Add rule",
+    "empty": "No rules. Adjust the filters or add a rule.",
+    "count": "{count} rules",
+    "pos": "Pos",
+    "action": "Action",
+    "match": "Match",
+    "comment": "Comment",
+    "hits": "Hits (pkts / bytes)",
+    "source": "Source",
+    "managed": "Written by Gately",
+    "locked": "Read-only",
+    "readOnly": "This rule is not editable",
+    "deleteConfirm": "Delete this firewall rule?",
+    "moveUp": "Move up",
+    "moveDown": "Move down"
+  },
+  "sets": {
+    "search": "Search sets",
+    "add": "New set",
+    "empty": "No sets.",
+    "name": "Name",
+    "type": "Type",
+    "family": "Family",
+    "table": "Table",
+    "count": "Elements",
+    "timeout": "Timeout",
+    "refs": "Refs",
+    "maxElem": "Max elements",
+    "members": "Initial members",
+    "memberAdd": "Add members",
+    "memberFlush": "Flush",
+    "memberFlushConfirm": "Flush all members of this set?",
+    "memberValue": "Member",
+    "memberTimeout": "Timeout",
+    "memberExpires": "Expires",
+    "memberHits": "Hits (pkts / bytes)",
+    "membersPlaceholder": "e.g. 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "Separate values with commas, spaces or new lines; append :seconds to set a timeout.",
+    "deleteConfirm": "Delete this set?",
+    "locked": "Read-only"
+  },
+  "raw": {
+    "help": "Read-only rules assembled by table and chain for troubleshooting.",
+    "copy": "Copy",
+    "copied": "Raw rules copied",
+    "empty": "No raw rules"
+  },
+  "ruleDialog": {
+    "add": "Add rule",
+    "edit": "Edit rule"
+  },
+  "setDialog": {
+    "add": "New set",
+    "edit": "Edit set"
+  },
+  "fields": {
+    "family": "Family",
+    "table": "Table",
+    "chain": "Chain",
+    "action": "Action",
+    "target": "Target chain",
+    "proto": "Protocol",
+    "src": "Source",
+    "dst": "Destination",
+    "srcSet": "Source set",
+    "dstSet": "Destination set",
+    "srcPort": "Source port",
+    "dstPort": "Destination port",
+    "inIface": "Input interface",
+    "outIface": "Output interface",
+    "ctState": "Connection state",
+    "comment": "Comment",
+    "insertPos": "Insert position",
+    "toAddr": "Translation address",
+    "toPort": "Translation port",
+    "name": "Name",
+    "addrPlaceholder": "CIDR supported; separate multiple values with commas",
+    "portPlaceholder": "e.g. 80 or 1000-2000",
+    "protoPlaceholder": "e.g. tcp, udp"
+  },
+  "action": {
+    "accept": "Accept",
+    "drop": "Drop",
+    "reject": "Reject",
+    "jump": "Jump",
+    "goto": "Goto",
+    "return": "Return",
+    "log": "Log",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "Redirect",
+    "queue": "Queue",
+    "mark": "Mark"
+  },
+  "validation": {
+    "addr": "Invalid address; use IP, CIDR or IPv6 address",
+    "port": "Port must be 0-65535 or a valid range",
+    "target": "Jump action requires a target chain",
+    "name": "Enter a set name",
+    "members": "Enter at least one member"
+  },
+  "settings": {
+    "button": "Settings",
+    "title": "Firewall page settings",
+    "readOnly": "Read-only module",
+    "autoPersist": "Persist changes automatically",
+    "refreshSeconds": "Auto refresh interval",
+    "refreshOff": "Off",
+    "refreshEvery": "Every {n} s"
+  },
+  "saved": "Saved",
+  "deleted": "Deleted",
+  "moved": "Moved"
+}

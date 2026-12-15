@@ -46,6 +46,7 @@ import {
   ListChecks,
   PackageOpen,
   Stethoscope,
+  Flame,
 } from 'lucide-vue-next'
 
 export interface NavItem {
@@ -101,6 +102,7 @@ export const navGroups: NavGroup[] = [
       { path: '/knock', titleKey: 'nav.items.knock.title', icon: KeyRound, moduleId: 'knock', descKey: 'nav.items.knock.desc' },
       { path: '/bastion', titleKey: 'nav.items.bastion.title', icon: Shield, moduleId: 'bastion', descKey: 'nav.items.bastion.desc' },
       { path: '/waf', titleKey: 'nav.items.waf.title', icon: ShieldHalf, moduleId: 'waf', descKey: 'nav.items.waf.desc' },
+      { path: '/firewall', titleKey: 'nav.items.firewall.title', icon: Flame, moduleId: 'firewall', descKey: 'nav.items.firewall.desc' },
     ],
   },
   {

@@ -190,6 +190,10 @@
     "bastion": {
       "title": "SSH-Bastion",
       "desc": "Backends, Bastion-Konten und SSH-Zugriffsprotokolle verwalten"
+    },
+    "firewall": {
+      "title": "Firewall",
+      "desc": "nftables-/fw4-/iptables-Regeln und -Sets ansehen und verwalten"
     }
   },
   "tabs": {

@@ -114,6 +114,6 @@ test('侧边栏入口数量收敛', () => {
     const path = s.match(/path: '([^']*)'/)[1]
     return !hub || hub[1] === path
   })
-  assert.equal(items.length, 49)
-  assert.equal(sidebar.length, 31)
+  assert.equal(items.length, 50)
+  assert.equal(sidebar.length, 32)
 })

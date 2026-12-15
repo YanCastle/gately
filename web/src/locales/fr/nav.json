@@ -190,6 +190,10 @@
     "bastion": {
       "title": "Bastion SSH",
       "desc": "Gérer les hôtes backend, les comptes bastion et les journaux d’accès SSH"
+    },
+    "firewall": {
+      "title": "Pare-feu",
+      "desc": "Afficher et gérer les règles et ensembles nftables / fw4 / iptables"
     }
   },
   "tabs": {

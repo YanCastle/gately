@@ -190,6 +190,10 @@
     "bastion": {
       "title": "SSH 배스천",
       "desc": "백엔드 호스트, 배스천 계정 및 SSH 접속 기록 관리"
+    },
+    "firewall": {
+      "title": "방화벽",
+      "desc": "nftables / fw4 / iptables 규칙과 집합을 보고 관리"
     }
   },
   "tabs": {

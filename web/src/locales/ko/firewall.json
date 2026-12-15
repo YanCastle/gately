@@ -1,0 +1,168 @@
+{
+  "title": "방화벽",
+  "desc": "nftables / fw4 / iptables 규칙과 집합을 보고 관리",
+  "status": {
+    "title": "상태",
+    "none": "없음",
+    "writable": "쓰기 가능",
+    "readonly": "읽기 전용",
+    "detected": "감지된 백엔드",
+    "unavailable": "사용 불가",
+    "stats": "통계",
+    "counts": "테이블 {tables} · 체인 {chains} · 규칙 {rules} · 집합 {sets}",
+    "persistHint": "영구 저장 힌트",
+    "checkedAt": "확인 시각",
+    "persist": "부팅 시 저장"
+  },
+  "reason": {
+    "title": "백엔드를 사용할 수 없습니다",
+    "hint": "방화벽 지원과 권한을 확인하세요.",
+    "os": {
+      "title": "지원되지 않는 OS",
+      "hint": "지원되는 방화벽 백엔드가 없습니다."
+    },
+    "missing": {
+      "title": "방화벽 도구 없음",
+      "hint": "nftables, fw4 또는 iptables를 설치하세요."
+    },
+    "permission": {
+      "title": "쓰기 권한 없음",
+      "hint": "변경에는 root 권한이 필요하며 Docker는 cap_add NET_ADMIN이 필요합니다."
+    },
+    "demo": {
+      "title": "데모 모드",
+      "hint": "데모 모드에서는 변경할 수 없습니다."
+    },
+    "readonly": {
+      "title": "모듈 읽기 전용",
+      "hint": "페이지 설정에서 쓰기를 활성화하세요."
+    },
+    "error": {
+      "title": "감지 실패",
+      "hint": "상태 또는 스냅샷을 읽지 못했습니다."
+    }
+  },
+  "tabs": {
+    "rules": "규칙",
+    "sets": "집합",
+    "raw": "원본 보기"
+  },
+  "rules": {
+    "chainFilter": "체인 필터",
+    "actionFilter": "동작 필터",
+    "search": "규칙 검색",
+    "add": "규칙 추가",
+    "empty": "규칙이 없습니다. 필터를 조정하거나 추가하세요.",
+    "count": "규칙 {count}개",
+    "pos": "순번",
+    "action": "동작",
+    "match": "일치 조건",
+    "comment": "메모",
+    "hits": "적중(패킷/바이트)",
+    "source": "출처",
+    "managed": "Gately 기록",
+    "locked": "읽기 전용",
+    "readOnly": "이 규칙은 편집할 수 없습니다",
+    "deleteConfirm": "이 방화벽 규칙을 삭제할까요?",
+    "moveUp": "위로",
+    "moveDown": "아래로"
+  },
+  "sets": {
+    "search": "집합 검색",
+    "add": "집합 추가",
+    "empty": "집합이 없습니다.",
+    "name": "이름",
+    "type": "유형",
+    "family": "주소族",
+    "table": "테이블",
+    "count": "요소 수",
+    "timeout": "제한 시간",
+    "refs": "참조 수",
+    "maxElem": "최대 요소",
+    "members": "초기 멤버",
+    "memberAdd": "멤버 추가",
+    "memberFlush": "비우기",
+    "memberFlushConfirm": "모든 멤버를 비울까요?",
+    "memberValue": "멤버",
+    "memberTimeout": "제한 시간",
+    "memberExpires": "만료",
+    "memberHits": "적중(패킷/바이트)",
+    "membersPlaceholder": "예: 1.2.3.4, 10.0.0.0/8:600",
+    "membersHelp": "쉼표, 공백, 줄바꿈으로 구분하고 :초 로 제한 시간을 지정합니다.",
+    "deleteConfirm": "이 집합을 삭제할까요?",
+    "locked": "읽기 전용"
+  },
+  "raw": {
+    "help": "문제 해결용 테이블/체인별 읽기 전용 규칙문입니다.",
+    "copy": "복사",
+    "copied": "원본 규칙을 복사했습니다",
+    "empty": "원본 규칙이 없습니다"
+  },
+  "ruleDialog": {
+    "add": "규칙 추가",
+    "edit": "규칙 편집"
+  },
+  "setDialog": {
+    "add": "집합 추가",
+    "edit": "집합 편집"
+  },
+  "fields": {
+    "family": "주소族",
+    "table": "테이블",
+    "chain": "체인",
+    "action": "동작",
+    "target": "대상 체인",
+    "proto": "프로토콜",
+    "src": "출발지",
+    "dst": "목적지",
+    "srcSet": "출발지 집합",
+    "dstSet": "목적지 집합",
+    "srcPort": "출발지 포트",
+    "dstPort": "목적지 포트",
+    "inIface": "들어오는 인터페이스",
+    "outIface": "나가는 인터페이스",
+    "ctState": "연결 상태",
+    "comment": "메모",
+    "insertPos": "삽입 위치",
+    "toAddr": "변환 주소",
+    "toPort": "변환 포트",
+    "name": "이름",
+    "addrPlaceholder": "CIDR 지원, 여러 개는 쉼표로 구분",
+    "portPlaceholder": "예: 80 또는 1000-2000",
+    "protoPlaceholder": "예: tcp, udp"
+  },
+  "action": {
+    "accept": "허용",
+    "drop": "삭제",
+    "reject": "거부",
+    "jump": "점프",
+    "goto": "고투",
+    "return": "리턴",
+    "log": "로그",
+    "dnat": "DNAT",
+    "snat": "SNAT",
+    "masquerade": "MASQUERADE",
+    "redirect": "리다이렉트",
+    "queue": "큐",
+    "mark": "마크"
+  },
+  "validation": {
+    "addr": "주소 형식이 올바르지 않습니다",
+    "port": "포트는 0-65535 또는 유효한 범위여야 합니다",
+    "target": "점프 동작에는 대상 체인이 필요합니다",
+    "name": "집합 이름을 입력하세요",
+    "members": "멤버를 입력하세요"
+  },
+  "settings": {
+    "button": "설정",
+    "title": "방화벽 설정",
+    "readOnly": "모듈 읽기 전용",
+    "autoPersist": "변경 후 자동 저장",
+    "refreshSeconds": "자동 새로고침 간격",
+    "refreshOff": "사용 안 함",
+    "refreshEvery": "{n}초마다"
+  },
+  "saved": "저장했습니다",
+  "deleted": "삭제했습니다",
+  "moved": "이동했습니다"
+}

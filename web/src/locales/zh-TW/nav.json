@@ -190,6 +190,10 @@
     "bastion": {
       "title": "SSH 堡壘機",
       "desc": "集中管理後端主機、堡壘機帳號與 SSH 存取記錄"
+    },
+    "firewall": {
+      "title": "防火牆",
+      "desc": "檢視與管理 nftables / fw4 / iptables 規則與集合"
     }
   },
   "tabs": {

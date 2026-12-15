@@ -300,6 +300,24 @@
       "sizeKB": 576
     },
     {
+      "id": "firewall",
+      "group": "network",
+      "core": false,
+      "tag": "no_firewall",
+      "title": {
+        "zh-CN": "防火墙",
+        "zh-TW": "防火牆",
+        "en": "Firewall"
+      },
+      "desc": {
+        "zh-CN": "查看与管理 nftables / fw4 / iptables 规则与集合",
+        "zh-TW": "檢視與管理 nftables / fw4 / iptables 規則與集合",
+        "en": "View and manage nftables / fw4 / iptables rules and sets"
+      },
+      "requires": [],
+      "sizeKB": 512
+    },
+    {
       "id": "knock",
       "group": "network",
       "core": false,
