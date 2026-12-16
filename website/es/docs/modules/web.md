@@ -490,6 +490,30 @@ Tanto los sitios de proxy inverso como los sitios de archivos estáticos pueden 
 
 Las cuatro opciones anteriores se configuran por separado para cada regla estática y no heredan los ajustes de archivos estáticos del sitio. Las reglas estáticas usan las cabeceras de respuesta, compresión, autenticación, control de acceso, reglas de ruta, páginas de error y registros de acceso del sitio; la compresión también prefiere archivos precomprimidos `.br` / `.gz` en el mismo directorio. Las cabeceras de petición, h2c, el balanceo de carga y otras opciones de proxy inverso no se aplican a las reglas estáticas.
 
+### Origin pull (recuperación desde el origen) {#origin-pull}
+
+Las configuraciones de origen se gestionan por sitio (dominio): añada varias en «Editar sitio → Básico → Configuraciones de origen», cada una con una clave a la que se puede hacer referencia. La raíz de un sitio de archivos estáticos y las reglas de ruta estática solo referencian una por clave; los parámetros detallados del origen no se escriben en la asignación estática. Gately solo recupera del origen cuando el archivo estático falta localmente.
+
+| Campo | Descripción |
+| --- | --- |
+| Nombre `name` | Una etiqueta para identificar la configuración |
+| Protocolo `scheme` | `http` (predeterminado) o `https` |
+| Servidor `server` | Un nombre de host o IP, con puerto opcional (p. ej. `127.0.0.1:8080`, `origin.example.com`), o una dirección `http(s)://` completa (su protocolo y ruta se incorporan al protocolo y a la ruta base) |
+| Ruta base `basePath` | Prefijo de ruta en el origen; vacío significa la raíz del origen |
+| Dominio de origen `domain` | Se escribe en la cabecera `Host` y se usa como SNI de HTTPS; vacío usa el nombre de host de la dirección del servidor |
+| SNI de origen `sni` | Opcional; si se establece, se envía como SNI de HTTPS; vacío usa el dominio de origen |
+| No verificar el certificado de origen `insecureSkipVerify` | Activado, no se verifica el certificado HTTPS del origen |
+| Proxy de salida `upstreamProxy` | Vacío conecta directamente; `update` usa el proxy global de actualización; si no, una dirección de proxy |
+| Cabeceras de petición de origen `requestHeaders` | Una `Clave: Valor` por línea, añadida a la petición de origen; un Valor vacío elimina esa cabecera |
+| Tiempo de espera `timeout` | Tiempo de espera en segundos para una recuperación; `0` significa los 60 segundos predeterminados |
+| Seguir redirecciones `followRedirects` | Desactivado por defecto; activado sigue las redirecciones 3xx del origen |
+
+Referencia: en un sitio de archivos estáticos, ponga en la raíz `origin` la clave de una configuración de origen; en una regla de ruta estática, ponga `origin` con una clave de `originConfigs` del mismo sitio. Déjelo vacío para no recuperar del origen.
+
+Comportamiento: cuando falta un archivo local, solo las peticiones GET / HEAD recuperan del origen con la configuración referenciada, conservando la cadena de consulta, uniendo la ruta base y enviando el Host y las cabeceras anteriores. Un 200 se escribe de forma atómica en la ruta local correspondiente y se devuelve de inmediato; las siguientes peticiones leen el archivo local. Un 404 / 410 del origen se trata como «archivo no encontrado» (no se escribe localmente); otros códigos o errores de red devuelven 502; las recuperaciones simultáneas del mismo archivo se agrupan en una; el límite por archivo es 1 GiB. Las peticiones a directorios usan `index.html`, las URL sin extensión prueban también `.html` y `/index.html`, y el respaldo de SPA puede usar el `index.html` raíz. Los archivos ya presentes localmente nunca se recuperan. Las configuraciones de origen solo se aplican a la raíz de sitios de archivos estáticos (`type=static`) y a las reglas de ruta estática.
+
+Ejemplo: use una CDN / almacenamiento de objetos como fuente de contenido puro, no expuesta a los visitantes, y seleccione una configuración de origen que apunte a ella para el directorio estático del sitio. En la primera petición de una imagen, el archivo local no existe, así que Gately lo recupera del origen (con el Host y las cabeceras configurados), lo guarda localmente y lo devuelve; desde entonces todos los visitantes leen la copia local y el origen no recibe más peticiones de ese archivo.
+
 ### Usos habituales
 
 1. En un sitio de proxy inverso, sirva `/static/` o `/assets/` desde un directorio local y siga haciendo proxy inverso del resto: como nginx `location /assets/ { alias /data/www/assets/; }` más un `proxy_pass` a nivel de sitio.

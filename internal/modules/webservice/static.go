@@ -233,10 +233,22 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 		})
 	}
 	var root http.FileSystem = fsForRoot(s.Root)
+	var guard *fsperm.Guard
 	if g := fsperm.NewGuard(s.Root); g != nil {
+		guard = g
 		root = guardedFS{fs: root, dir: s.Root, g: g}
 		if h.log != nil {
 			h.log.Infof("站点 %s 的静态文件目录 %s 包含 Gately 的配置目录，配置目录已自动隐藏，其余文件照常提供", siteLabel(s), s.Root)
+		}
+	}
+
+	// 回源策略：静态文件本地缺失时按站点回源配置从源站拉取并写入本目录
+	var origin *originFetcher
+	if s.Origin != "" {
+		if cfg := s.findOrigin(s.Origin); cfg != nil {
+			origin = newOriginFetcher(*cfg, s.Root, guard, h.log, siteLabel(s))
+		} else if h.log != nil {
+			h.log.Warnf("站点 %s 引用的回源配置 %q 不存在，静态文件不会回源", siteLabel(s), s.Origin)
 		}
 	}
 	// 预压缩缓存：站点开启压缩时，把 .br / .gz 生成在原文件同目录，源文件更新后按修改时间重新生成。
@@ -333,6 +345,39 @@ func (h *siteHandler) newStaticWithFS(s Site, fsForRoot func(string) http.FileSy
 		if err != nil {
 			staticFail(w, r, err)
 			return
+		}
+		// 本地文件缺失时按回源配置拉取并写入本地对应路径；只在 GET/HEAD 且目录不需要跳转时尝试
+		if origin != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !(info != nil && info.IsDir() && !strings.HasSuffix(r.URL.Path, "/")) {
+			candidates := staticOriginCandidates(r.URL.Path, p, s.CleanURLs, s.SPAFallback)
+			hasLocal := false
+			for _, cand := range candidates {
+				st, err := statFile(cand)
+				if err != nil {
+					staticFail(w, r, err)
+					return
+				}
+				if st != nil && !st.IsDir() {
+					hasLocal = true
+					break
+				}
+			}
+			if !hasLocal {
+				for _, cand := range candidates {
+					found, ferr := origin.ensure(r, cand)
+					if ferr != nil {
+						staticFail(w, r, ferr)
+						return
+					}
+					if found {
+						break
+					}
+				}
+				info, err = statFile(p)
+				if err != nil {
+					staticFail(w, r, err)
+					return
+				}
+			}
 		}
 		serve := func(name string) {
 			if pc.serve(w, r, root, name, encs, fileError) {

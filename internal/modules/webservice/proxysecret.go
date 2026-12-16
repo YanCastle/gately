@@ -63,25 +63,79 @@ func savedProxyPass(sites []Site, scheme, user, host string) (string, bool) {
 // 先沿用同一站点（prev）中同一账号的密码（改了主机或协议也沿用），再按完整的 协议+账号+主机 在全部站点中查找。
 func (m *Module) restoreProxy(s *Site, prev *Site) error {
 	scheme, user, pass, host, ok := proxyParts(s.UpstreamProxy)
-	if !ok || pass != crud.SecretMask {
-		return nil
-	}
-	if prev != nil {
-		if _, pu, pp, _, pok := proxyParts(prev.UpstreamProxy); pok && pu == user && pp != crud.SecretMask {
+	if ok && pass == crud.SecretMask {
+		restored := false
+		if prev != nil {
+			if _, pu, pp, _, pok := proxyParts(prev.UpstreamProxy); pok && pu == user && pp != crud.SecretMask {
+				s.UpstreamProxy = joinProxy(scheme, user, pp, host)
+				restored = true
+			}
+		}
+		if !restored {
+			var all []Site
+			for _, l := range m.cfg.Listeners {
+				all = append(all, l.Sites...)
+				all = append(all, l.Default)
+			}
+			pp, found := savedProxyPass(all, scheme, user, host)
+			if !found {
+				return errProxyPassLost
+			}
 			s.UpstreamProxy = joinProxy(scheme, user, pp, host)
-			return nil
 		}
 	}
-	var all []Site
-	for _, l := range m.cfg.Listeners {
-		all = append(all, l.Sites...)
-		all = append(all, l.Default)
-	}
-	if pp, found := savedProxyPass(all, scheme, user, host); found {
-		s.UpstreamProxy = joinProxy(scheme, user, pp, host)
+	return m.restoreOriginProxies(s, prev)
+}
+
+// restoreOriginProxies 恢复站点回源配置中仍为掩码的代理密码：先沿用同一站点（prev）中同一 key 配置的密码，
+// 再按 协议+账号+主机 在全部站点（含回源配置）中查找。调用方需持有模块锁。
+func (m *Module) restoreOriginProxies(s *Site, prev *Site) error {
+	if len(s.OriginConfigs) == 0 {
 		return nil
 	}
-	return errProxyPassLost
+	prevByKey := map[string]*OriginConfig{}
+	if prev != nil {
+		for i := range prev.OriginConfigs {
+			prevByKey[prev.OriginConfigs[i].Key] = &prev.OriginConfigs[i]
+		}
+	}
+	var all []OriginConfig
+	var allSites []Site
+	for _, l := range m.cfg.Listeners {
+		for _, site := range l.Sites {
+			all = append(all, site.OriginConfigs...)
+			allSites = append(allSites, site)
+		}
+		all = append(all, l.Default.OriginConfigs...)
+		allSites = append(allSites, l.Default)
+	}
+	for i := range s.OriginConfigs {
+		o := &s.OriginConfigs[i]
+		scheme, user, pass, host, ok := proxyParts(o.UpstreamProxy)
+		if !ok || pass != crud.SecretMask {
+			continue
+		}
+		restored := false
+		if po := prevByKey[o.Key]; po != nil {
+			if _, pu, pp, _, pok := proxyParts(po.UpstreamProxy); pok && pu == user && pp != crud.SecretMask {
+				o.UpstreamProxy = joinProxy(scheme, user, pp, host)
+				restored = true
+			}
+		}
+		if restored {
+			continue
+		}
+		candidates := append([]Site{}, allSites...)
+		for _, other := range all {
+			candidates = append(candidates, Site{UpstreamProxy: other.UpstreamProxy})
+		}
+		if pp, found := savedProxyPass(candidates, scheme, user, host); found {
+			o.UpstreamProxy = joinProxy(scheme, user, pp, host)
+			continue
+		}
+		return errProxyPassLost
+	}
+	return nil
 }
 
 // restoreListenerProxies 恢复监听内各站点（含默认站点）的掩码代理密码：按站点 key 对应已保存的站点。调用方需持有模块锁。

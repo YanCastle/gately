@@ -490,6 +490,30 @@ Sowohl Reverse-Proxy-Sites als auch Sites mit statischen Dateien können Pfadreg
 
 Die vier obigen Optionen werden für jede statische Regel einzeln festgelegt und übernehmen nicht die Site-Einstellungen für statische Dateien. Statische Regeln verwenden die Antwort-Header, Kompression, Authentifizierung, Zugriffskontrolle, Pfadregeln, Fehlerseiten und Zugriffsprotokolle der Site; die Kompression bevorzugt ebenfalls vorgepresste Dateien `.br` / `.gz` im selben Verzeichnis. Request-Header, h2c, Lastverteilung und andere Reverse-Proxy-Optionen gelten nicht für statische Regeln.
 
+### Origin-Pull (Bezug vom Ursprung) {#origin-pull}
+
+Origin-Konfigurationen werden pro Site (Domain) verwaltet: Unter „Site bearbeiten → Allgemein → Origin-Konfigurationen“ können mehrere Einträge hinzugefügt werden, jeder mit einemreferenzierbaren Key. Der Stamm einer Site mit statischen Dateien und statische Pfadregeln referenzieren nur einen Eintrag über den Key; detaillierte Origin-Parameter werden nicht in die statische Zuordnung geschrieben. Gately bezieht vom Ursprung nur, wenn eine statische Datei lokal fehlt.
+
+| Feld | Beschreibung |
+| --- | --- |
+| Name `name` | Eine Bezeichnung zum Erkennen der Konfiguration |
+| Protokoll `scheme` | `http` (Standard) oder `https` |
+| Server `server` | Ein Hostname oder eine IP, optional mit Port (z. B. `127.0.0.1:8080`, `origin.example.com`), oder eine vollständige `http(s)://`-Adresse (deren Protokoll und Pfad in Protokoll und Basispfad übernommen werden) |
+| Basispfad `basePath` | Pfadpräfix am Ursprung; leer bedeutet das Ursprungs-Stammverzeichnis |
+| Origin-Domain `domain` | Wird in den `Host`-Header geschrieben und als HTTPS-SNI verwendet; leer verwendet den Hostnamen aus der Serveradresse |
+| Origin-SNI `sni` | Optional; wenn gesetzt, als HTTPS-SNI gesendet. Leer verwendet die Origin-Domain |
+| Origin-Zertifikat nicht prüfen `insecureSkipVerify` | Wenn aktiviert, wird das HTTPS-Zertifikat des Ursprungs nicht geprüft |
+| Ausgehender Proxy `upstreamProxy` | leer: direkte Verbindung; `update`: globalen Update-Proxy verwenden; andernfalls eine Proxy-Adresse |
+| Origin-Anfrage-Header `requestHeaders` | Je Zeile ein `Key: Value`, zur Origin-Anfrage hinzugefügt; ein leerer Value entfernt diesen Header |
+| Zeitlimit `timeout` | Zeitlimit in Sekunden für einen Bezug; `0` bedeutet die Standard-60 Sekunden |
+| Redirects folgen `followRedirects` | Standardmäßig aus; wenn aktiviert, werden 3xx-Weiterleitungen des Ursprungs verfolgt |
+
+Referenzierung: Bei einer Site mit statischen Dateien wird im Stamm `origin` auf den Key einer Origin-Konfiguration gesetzt; bei einer statischen Pfadregel wird `origin` auf einen Key aus `originConfigs` derselben Site gesetzt. Leer lassen deaktiviert den Bezug vom Ursprung.
+
+Verhalten: Wenn eine lokale Datei fehlt, beziehen nur GET / HEAD-Anfragen vom Ursprung, mit der referenzierten Konfiguration, wobei die Query-Zeichenfolge erhalten bleibt, der Basispfad angefügt und Host sowie obige Header gesendet werden. Ein 200 wird atomisch in den entsprechenden lokalen Pfad geschrieben und sofort zurückgegeben; spätere Anfragen lesen die lokale Datei. Ein 404 / 410 vom Ursprung wird als „Datei nicht gefunden“ behandelt (nichts lokal geschrieben), andere Statuscodes oder Netzwerkfehler ergeben 502; parallele Bezüge derselben Datei werden zu einem zusammengefasst; das Maximum pro Datei beträgt 1 GiB. Verzeichnisanfragen verwenden `index.html`, URLs ohne Endung probieren zusätzlich `.html` und `/index.html`, und der SPA-Fallback kann die `index.html` im Stammverzeichnis beziehen. Bereits lokal vorhandene Dateien werden nie bezogen. Origin-Konfigurationen gelten nur für den Stamm von Sites mit statischen Dateien (`type=static`) und für statische Pfadregeln.
+
+Beispiel: Ein CDN / Objektspeicher dient als reine Inhaltsquelle und ist für Besucher nicht zugänglich; für das statische Verzeichnis der Site wird eine Origin-Konfiguration gewählt, die darauf zeigt. Bei der ersten Anfrage eines Bildes fehlt die lokale Datei, also bezieht Gately sie vom Ursprung (mit konfiguriertem Host und Headern), speichert sie lokal und gibt sie zurück. Danach lesen alle Besucher die lokale Kopie und der Ursprung erhält keine weiteren Anfragen für diese Datei.
+
 ### Häufige Anwendungen
 
 1. Bei einer Reverse-Proxy-Site `/static/` oder `/assets/` aus einem lokalen Verzeichnis bedienen und den Rest weiterhin per Reverse Proxy: wie nginx `location /assets/ { alias /data/www/assets/; }` plus `proxy_pass` auf Site-Ebene.

@@ -466,6 +466,11 @@
                         <el-checkbox v-model="loc.spaFallback" class="location-strip">{{ t('web.locationSpaFallback') }}</el-checkbox>
                       </div>
                       <el-input v-model="loc.notFoundPage" class="location-not-found" :placeholder="t('web.locationNotFoundPage')" />
+                      <el-select v-model="loc.origin" clearable value-on-clear="" class="location-origin" :placeholder="t('web.originNone')">
+                        <el-option :label="t('web.originNone')" value="" />
+                        <el-option v-for="o in site.originConfigs" :key="o.key" :label="o.name || o.server" :value="o.key ?? ''" />
+                      </el-select>
+                      <div class="form-help">{{ t('web.originRefHelp') }}</div>
                     </template>
                     <template v-else>
                       <div class="location-text-options">
@@ -511,6 +516,64 @@
                 <div class="form-help">{{ t('web.spaFallbackHelp') }}</div>
               </el-form-item>
               <el-form-item :label="t('web.notFoundPage')"><el-input v-model="site.notFoundPage" class="w-260" placeholder="404.html" /></el-form-item>
+              <el-form-item :label="t('web.originRef')">
+                <el-select v-model="site.origin" clearable value-on-clear="" class="w-260" :placeholder="t('web.originNone')">
+                  <el-option :label="t('web.originNone')" value="" />
+                  <el-option v-for="o in site.originConfigs" :key="o.key" :label="o.name || o.server" :value="o.key ?? ''" />
+                </el-select>
+                <div class="form-help">{{ t('web.originRefHelp') }}</div>
+              </el-form-item>
+            </template>
+            <template v-if="hasOriginConfigSection">
+              <el-divider content-position="left">{{ t('web.originConfigs') }}</el-divider>
+              <div class="origin-configs">
+                <div v-for="(o, i) in site.originConfigs" :key="o.key || i" class="origin-config">
+                  <div class="origin-config-head">
+                    <span>{{ t('web.originConfig') }} {{ i + 1 }}</span>
+                    <el-button text type="danger" :icon="Trash2" :title="t('web.originConfigRemove')" @click="removeOriginConfig(i)">{{ t('web.originConfigRemove') }}</el-button>
+                  </div>
+                  <div class="origin-grid">
+                    <el-form-item :label="t('web.originName')">
+                      <el-input v-model="o.name" :placeholder="t('web.originName')" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originScheme')">
+                      <el-select v-model="o.scheme" class="w-full">
+                        <el-option value="http" label="HTTP" />
+                        <el-option value="https" label="HTTPS" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('web.originServer')">
+                      <el-input v-model="o.server" class="mono" :placeholder="t('web.originServerPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originDomain')">
+                      <el-input v-model="o.domain" :placeholder="t('web.originDomainPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originBasePath')">
+                      <el-input v-model="o.basePath" class="mono" :placeholder="t('web.originBasePathPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originSni')">
+                      <el-input v-model="o.sni" :placeholder="t('web.originSniPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originInsecureSkipVerify')">
+                      <el-switch v-model="o.insecureSkipVerify" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originFollowRedirects')">
+                      <el-switch v-model="o.followRedirects" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originTimeout')">
+                      <el-input-number v-model="o.timeout" :min="0" :max="3600" />
+                    </el-form-item>
+                    <el-form-item :label="t('web.originUpstreamProxy')">
+                      <el-input v-model="o.upstreamProxy" class="mono" :placeholder="t('web.originUpstreamProxyPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item class="origin-headers" :label="t('web.originRequestHeaders')">
+                      <HeaderEditor v-model="o.requestHeaders" direction="request" :show-help="false" />
+                    </el-form-item>
+                  </div>
+                </div>
+                <el-button size="small" :icon="Plus" @click="addOriginConfig">{{ t('web.originConfigAdd') }}</el-button>
+                <div class="form-help">{{ t('web.originConfigsHelp') }}</div>
+              </div>
             </template>
             <template v-if="site.type === 'panel'">
               <el-form-item :label="t('web.panel')" required>
@@ -956,6 +1019,9 @@ interface Site {
   cleanUrls: boolean
   notFoundPage: string
   spaFallback: boolean
+  // originConfigs 为本站点可用的回源配置，origin 为静态根目录引用的配置 key
+  originConfigs: OriginConfig[]
+  origin: string
   // 导航面板站点引用的面板 key
   panel: string
   text: string
@@ -1023,6 +1089,22 @@ interface Site {
   loginStyle: string
 }
 
+// OriginConfig 为一条回源配置：本地文件缺失时从源站拉取并写入本地路径
+interface OriginConfig {
+  key: string
+  name: string
+  scheme: 'http' | 'https'
+  server: string
+  basePath?: string
+  domain: string
+  sni?: string
+  insecureSkipVerify: boolean
+  upstreamProxy?: string
+  requestHeaders: string[] | null
+  timeout: number
+  followRedirects: boolean
+}
+
 // Location 把某个路径前缀分到另一组后端或静态文件目录
 interface Location {
   prefix: string
@@ -1043,6 +1125,8 @@ interface Location {
   spaFallback?: boolean
   // 静态文件：404 页面（目录内相对路径）
   notFoundPage?: string
+  // 静态分路径引用的回源配置 key，留空不回源
+  origin?: string
   // 固定内容：返回正文、Content-Type 与状态码，为空时后端按 200/text-plain 处理
   text?: string
   contentType?: string
@@ -1300,6 +1384,10 @@ const localAuthOn = computed(() => site.value.webAuth || site.value.basicAuth ||
 const hasBackends = computed(() => site.value.type === 'proxy' || (localAuthOn.value && site.value.userRoutes.length > 0))
 // 分路径列表中是否有反向代理规则：只讲反向代理的去前缀、h2c 说明不必显示在纯静态列表下
 const hasProxyLocation = computed(() => site.value.locations.some((l) => locationType(l) === 'proxy'))
+// hasOriginConfigSection 按静态站点根目录或静态分路径规则显示回源配置管理区
+const hasOriginConfigSection = computed(
+  () => site.value.type === 'static' || site.value.locations.some((loc) => isStaticLocation(loc)),
+)
 // 有邮箱、显示名、分组可传的认证方式：使用共享用户的基本/网页认证，或转发认证
 const richIdentityOn = computed(() => forwardAuthOn.value || ((site.value.webAuth || site.value.basicAuth) && site.value.sharedUsers))
 const identityFields: IdentityField[] = ['user', 'email', 'name', 'groups']
@@ -1412,6 +1500,8 @@ function emptySite(): Site {
     cleanUrls: false,
     notFoundPage: '',
     spaFallback: false,
+    originConfigs: [],
+    origin: '',
     panel: '',
     text: '',
     contentType: '',
@@ -1460,6 +1550,50 @@ function emptySite(): Site {
     robotsText: '',
     favicon: '',
     loginStyle: '',
+  }
+}
+
+let originKeySeq = 0
+// nextOriginKey 在客户端生成唯一 key，新增后可立即被站点根目录或分路径引用
+function nextOriginKey(): string {
+  originKeySeq += 1
+  return 'o' + Date.now().toString(36) + originKeySeq.toString(36)
+}
+
+function emptyOriginConfig(): OriginConfig {
+  return {
+    key: nextOriginKey(),
+    name: '',
+    scheme: 'http',
+    server: '',
+    basePath: '',
+    domain: '',
+    sni: '',
+    insecureSkipVerify: false,
+    upstreamProxy: '',
+    requestHeaders: [],
+    timeout: 0,
+    followRedirects: false,
+  }
+}
+
+function addOriginConfig() {
+  site.value.originConfigs.push(emptyOriginConfig())
+}
+
+function removeOriginConfig(index: number) {
+  const [removed] = site.value.originConfigs.splice(index, 1)
+  const key = removed?.key
+  if (!key) {
+    return
+  }
+  if (site.value.origin === key) {
+    site.value.origin = ''
+  }
+  for (const loc of site.value.locations) {
+    if (loc.origin === key) {
+      loc.origin = ''
+    }
   }
 }
 
@@ -2323,6 +2457,7 @@ function openSite(l: ListenerView, row?: SiteRow, copy = false) {
   draft.rewrites = draft.rewrites ?? []
   draft.locations = (draft.locations ?? []).map((loc) => ({
     ...loc,
+    origin: loc.origin ?? '',
     targets: loc.targets ?? [],
     requestHeaders: loc.requestHeaders ?? [],
     // 静态字段在旧配置中为 null 时也要可编辑
@@ -2332,6 +2467,12 @@ function openSite(l: ListenerView, row?: SiteRow, copy = false) {
     spaFallback: loc.spaFallback ?? false,
     notFoundPage: loc.notFoundPage ?? '',
   }))
+  draft.originConfigs = (draft.originConfigs ?? []).map((o) => ({
+    ...emptyOriginConfig(),
+    ...o,
+    requestHeaders: o.requestHeaders ?? [],
+  }))
+  draft.origin = draft.origin ?? ''
   draft.userRoutes = draft.userRoutes ?? []
   draft.identityHeaders = draft.identityHeaders ?? []
   // 旧版“传递用户名”并入身份请求头列表，与后端保存时的处理一致
@@ -2427,6 +2568,19 @@ const siteMovePlainRisk = computed(() => {
 async function saveSite() {
   if (!siteOwner) {
     return
+  }
+  // 名称和服务器地址都为空的配置行视为未填写，连同引用一起清理，避免后端校验服务器地址失败
+  const removed = new Set(site.value.originConfigs.filter((o) => !o.name.trim() && !o.server.trim()).map((o) => o.key))
+  if (removed.size) {
+    site.value.originConfigs = site.value.originConfigs.filter((o) => !removed.has(o.key))
+    if (removed.has(site.value.origin)) {
+      site.value.origin = ''
+    }
+    for (const loc of site.value.locations) {
+      if (removed.has(loc.origin ?? '')) {
+        loc.origin = ''
+      }
+    }
   }
   // 必填项先在前端检查：出错的字段都在「基本」页，切过去再标红并聚焦
   if (!(await validateForm(siteForm.value, () => void (siteTab.value = 'basic')))) {
@@ -2787,7 +2941,8 @@ onMounted(async () => {
   flex: none;
 }
 .location-root,
-.location-not-found {
+.location-not-found,
+.location-origin {
   flex: 1;
   min-width: 0;
 }
@@ -2803,6 +2958,40 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
+}
+.origin-configs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.origin-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--g-border);
+  border-radius: 6px;
+}
+.origin-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.origin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.origin-grid .origin-headers {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .origin-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .location-h2c {
   display: flex;

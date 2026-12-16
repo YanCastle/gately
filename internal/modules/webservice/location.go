@@ -53,6 +53,10 @@ type Location struct {
 	// NotFoundPage 为文件不存在时返回的页面，相对 Root 的路径
 	NotFoundPage string `json:"notFoundPage,omitempty"`
 
+	// Origin 为静态文件规则引用的回源配置 key（站点 originConfigs 中的一项），
+	// 本地文件缺失时按该配置从源站拉取并写入 Root 对应路径；留空时不回源
+	Origin string `json:"origin,omitempty"`
+
 	// 以下为固定内容规则（Type 为 text）的设置，字段与固定文本站点保持一致
 	// Text 为返回的固定内容，允许为空
 	Text string `json:"text,omitempty"`
@@ -110,6 +114,7 @@ func (s *Site) validateLocations() error {
 		case "", LocationProxy:
 			// 反向代理规则不保留类型字段，旧配置保持不变
 			l.Type = ""
+			l.Origin = ""
 			l.Targets = cleanList(l.Targets)
 			for _, t := range l.Targets {
 				if _, err := parseUpstream(t); err != nil {
@@ -139,7 +144,12 @@ func (s *Site) validateLocations() error {
 			if strings.Contains(l.NotFoundPage, "..") {
 				return fmt.Errorf("路径 %s 的 404 页面需为目录内的相对路径", l.Prefix)
 			}
+			l.Origin = strings.TrimSpace(l.Origin)
+			if l.Origin != "" && s.findOrigin(l.Origin) == nil {
+				return fmt.Errorf("路径 %s 引用的回源配置不存在", l.Prefix)
+			}
 		case LocationText:
+			l.Origin = ""
 			// 固定内容允许为空（例如返回空校验文件），留空时补齐站点级 text 的默认值
 			if l.StatusCode == 0 {
 				l.StatusCode = http.StatusOK
@@ -229,6 +239,7 @@ func (h *siteHandler) newStaticLocation(loc Location) http.Handler {
 	s.CleanURLs = loc.CleanURLs
 	s.SPAFallback = loc.SPAFallback
 	s.NotFoundPage = loc.NotFoundPage
+	s.Origin = loc.Origin
 	inner := h.newStatic(s)
 	if !loc.StripPrefix || loc.Prefix == "/" {
 		return inner

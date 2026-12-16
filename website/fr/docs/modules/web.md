@@ -490,6 +490,30 @@ Les sites en proxy inverse comme les sites de fichiers statiques peuvent avoir d
 
 Les quatre options ci-dessus sont définies séparément pour chaque règle statique et n'héritent pas des réglages de fichiers statiques du site. Les règles statiques utilisent les en-têtes de réponse, la compression, l'authentification, le contrôle d'accès, les règles de chemin, les pages d'erreur et les journaux d'accès du site ; la compression préfère également les fichiers précompressés `.br` / `.gz` dans le même répertoire. Les en-têtes de requête, le h2c, la répartition de charge et les autres options de proxy inverse ne s'appliquent pas aux règles statiques.
 
+### Récupération depuis l’origine (origin pull) {#origin-pull}
+
+Les configurations d’origine sont gérées par site (domaine) : ajoutez-en plusieurs sous « Modifier le site → Général → Configurations d’origine », chacune avec une clé pouvant être référencée. La racine d’un site de fichiers statiques et les règles de chemin statiques ne font que référencer l’une d’elles par clé ; les paramètres détaillés de l’origine ne sont pas écrits dans le mappage statique. Gately ne récupère depuis l’origine que lorsqu’un fichier statique est absent localement.
+
+| Champ | Description |
+| --- | --- |
+| Nom `name` | Un libellé pour identifier la configuration |
+| Protocole `scheme` | `http` (par défaut) ou `https` |
+| Serveur `server` | Un nom d’hôte ou une IP, avec port facultatif (p. ex. `127.0.0.1:8080`, `origin.example.com`), ou une adresse `http(s)://` complète (son protocole et son chemin sont intégrés au protocole et au chemin de base) |
+| Chemin de base `basePath` | Préfixe de chemin sur l’origine ; vide signifie la racine de l’origine |
+| Domaine d’origine `domain` | Écrit dans l’en-tête `Host` et utilisé comme SNI HTTPS ; vide utilise le nom d’hôte de l’adresse du serveur |
+| SNI d’origine `sni` | Facultatif ; s’il est défini, envoyé comme SNI HTTPS ; vide utilise le domaine d’origine |
+| Ne pas vérifier le certificat d’origine `insecureSkipVerify` | Activé, le certificat HTTPS de l’origine n’est pas vérifié |
+| Proxy sortant `upstreamProxy` | Vide : connexion directe ; `update` : proxy global de mise à jour ; sinon une adresse de proxy |
+| En-têtes de requête d’origine `requestHeaders` | Un `Clé: Valeur` par ligne, ajouté à la requête d’origine ; une Valeur vide supprime cet en-tête |
+| Délai d’attente `timeout` | Délai en secondes pour une récupération ; `0` signifie les 60 secondes par défaut |
+| Suivre les redirections `followRedirects` | Désactivé par défaut ; activé, suit les redirections 3xx de l’origine |
+
+Référence : pour un site de fichiers statiques, mettez dans la racine `origin` la clé d’une configuration d’origine ; pour une règle de chemin statique, mettez `origin` avec une clé de `originConfigs` du même site. Laissez vide pour ne pas récupérer depuis l’origine.
+
+Comportement : lorsqu’un fichier local manque, seules les requêtes GET / HEAD récupèrent depuis l’origine avec la configuration référencée, en conservant la chaîne de requête, en joignant le chemin de base et en envoyant le Host et les en-têtes ci-dessus. Un 200 est écrit de façon atomique dans le chemin local correspondant et renvoyé immédiatement ; les requêtes suivantes lisent le fichier local. Un 404 / 410 de l’origine est traité comme « fichier introuvable » (rien n’est écrit localement) ; les autres codes ou erreurs réseau renvoient 502 ; les récupérations simultanées du même fichier sont fusionnées en une seule ; la limite par fichier est de 1 Gio. Les requêtes sur un répertoire utilisent `index.html`, les URL sans extension essaient aussi `.html` et `/index.html`, et le repli SPA peut utiliser le `index.html` racine. Les fichiers déjà présents localement ne sont jamais récupérés. Les configurations d’origine ne s’appliquent qu’à la racine des sites de fichiers statiques (`type=static`) et aux règles de chemin statiques.
+
+Exemple : utilisez un CDN / stockage d’objets comme simple source de contenu, non exposée aux visiteurs, et sélectionnez une configuration d’origine pointant vers elle pour le répertoire statique du site. Lors de la première requête d’une image, le fichier local est absent : Gately le récupère depuis l’origine (avec le Host et les en-têtes configurés), l’enregistre localement et le renvoie. Ensuite, tous les visiteurs lisent la copie locale et l’origine ne reçoit plus de requête pour ce fichier.
+
 ### Usages courants
 
 1. Sur un site en proxy inverse, servez `/static/` ou `/assets/` depuis un répertoire local et continuez à mandater le reste en proxy inverse : comme nginx `location /assets/ { alias /data/www/assets/; }` plus un `proxy_pass` au niveau du site.

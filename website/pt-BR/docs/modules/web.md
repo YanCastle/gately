@@ -490,6 +490,30 @@ Tanto sites de proxy reverso quanto sites de arquivos estáticos podem ter regra
 
 As quatro opções acima são definidas separadamente para cada regra estática e não herdam as configurações de arquivos estáticos do site. Regras estáticas usam os cabeçalhos de resposta, compressão, autenticação, controle de acesso, regras de caminho, páginas de erro e logs de acesso do site; a compressão também prefere arquivos pré-comprimidos `.br` / `.gz` no mesmo diretório. Cabeçalhos de requisição, h2c, balanceamento de carga e outras opções de proxy reverso não se aplicam a regras estáticas.
 
+### Origin pull (busca na origem) {#origin-pull}
+
+As configurações de origem são gerenciadas por site (domínio): adicione várias em "Editar site → Básico → Configurações de origem", cada uma com uma chave que pode ser referenciada. A raiz de um site de arquivos estáticos e as regras de caminho estático apenas referenciam uma delas pela chave; os parâmetros detalhados da origem não são escritos no mapeamento estático. O Gately busca na origem somente quando o arquivo estático está ausente localmente.
+
+| Campo | Descrição |
+| --- | --- |
+| Nome `name` | Um rótulo para identificar a configuração |
+| Protocolo `scheme` | `http` (padrão) ou `https` |
+| Servidor `server` | Um nome de host ou IP, com porta opcional (ex.: `127.0.0.1:8080`, `origin.example.com`), ou um endereço `http(s)://` completo (cujo protocolo e caminho são incorporados ao protocolo e ao caminho base) |
+| Caminho base `basePath` | Prefixo de caminho na origem; vazio significa a raiz da origem |
+| Domínio de origem `domain` | Gravado no cabeçalho `Host` e usado como SNI de HTTPS; vazio usa o nome de host do endereço do servidor |
+| SNI de origem `sni` | Opcional; quando definido, enviado como SNI de HTTPS; vazio usa o domínio de origem |
+| Não verificar certificado de origem `insecureSkipVerify` | Ativado, o certificado HTTPS da origem não é verificado |
+| Proxy de saída `upstreamProxy` | Vazio conecta diretamente; `update` usa o proxy global de atualização; caso contrário, um endereço de proxy |
+| Cabeçalhos de requisição de origem `requestHeaders` | Um `Key: Value` por linha, adicionado à requisição de origem; um Value vazio remove aquele cabeçalho |
+| Tempo limite `timeout` | Tempo limite em segundos para uma busca; `0` significa os 60 segundos padrão |
+| Seguir redirecionamentos `followRedirects` | Desativado por padrão; ativado, segue redirecionamentos 3xx da origem |
+
+Referência: em um site de arquivos estáticos, defina na raiz `origin` com a chave de uma configuração de origem; em uma regra de caminho estático, defina `origin` com uma chave de `originConfigs` do mesmo site. Deixe vazio para não buscar na origem.
+
+Comportamento: quando um arquivo local está ausente, somente requisições GET / HEAD buscam na origem com a configuração referenciada, preservando a query string, concatenando o caminho base e enviando o Host e os cabeçalhos acima. Um 200 é gravado atomicamente no caminho local correspondente e devolvido imediatamente; requisições seguintes leem o arquivo local. Um 404 / 410 da origem é tratado como "arquivo não encontrado" (nada é gravado localmente); outros códigos ou erros de rede retornam 502; buscas simultâneas do mesmo arquivo são agrupadas em uma; o limite por arquivo é 1 GiB. Requisições a diretórios usam `index.html`, URLs sem extensão tentam também `.html` e `/index.html`, e o fallback de SPA pode usar o `index.html` da raiz. Arquivos já presentes localmente nunca são buscados. Configurações de origem se aplicam apenas à raiz de sites de arquivos estáticos (`type=static`) e a regras de caminho estático.
+
+Exemplo: use um CDN / armazenamento de objetos como fonte de conteúdo puro, não exposto aos visitantes, e selecione uma configuração de origem apontando para ele no diretório estático do site. Na primeira requisição de uma imagem, o arquivo local não existe, então o Gately o busca na origem (com o Host e os cabeçalhos configurados), salva localmente e o devolve. A partir daí, todos os visitantes leem a cópia local e a origem não recebe mais requisições para esse arquivo.
+
 ### Usos comuns
 
 1. Em um site de proxy reverso, sirva `/static/` ou `/assets/` de um diretório local e continue aplicando proxy reverso ao restante: como nginx `location /assets/ { alias /data/www/assets/; }` mais um `proxy_pass` no nível do site.

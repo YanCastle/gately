@@ -64,6 +64,19 @@ func maskSiteUsers(users []string) []string {
 	return out
 }
 
+// maskOriginConfigs 返回回源配置的副本并掩码其中的代理密码，不修改原配置。
+func maskOriginConfigs(list []OriginConfig) []OriginConfig {
+	if len(list) == 0 {
+		return list
+	}
+	out := make([]OriginConfig, len(list))
+	copy(out, list)
+	for i := range out {
+		out[i].UpstreamProxy = maskUpstreamProxy(out[i].UpstreamProxy)
+	}
+	return out
+}
+
 // maskListenerUsers 返回站点用户密码被掩码的监听副本（不修改原配置）。
 func maskListenerUsers(l Listener) Listener {
 	if len(l.Sites) > 0 {
@@ -71,12 +84,14 @@ func maskListenerUsers(l Listener) Listener {
 		for i, s := range l.Sites {
 			s.Users = maskSiteUsers(s.Users)
 			s.UpstreamProxy = maskUpstreamProxy(s.UpstreamProxy)
+			s.OriginConfigs = maskOriginConfigs(s.OriginConfigs)
 			sites[i] = s
 		}
 		l.Sites = sites
 	}
 	l.Default.Users = maskSiteUsers(l.Default.Users)
 	l.Default.UpstreamProxy = maskUpstreamProxy(l.Default.UpstreamProxy)
+	l.Default.OriginConfigs = maskOriginConfigs(l.Default.OriginConfigs)
 	return l
 }
 

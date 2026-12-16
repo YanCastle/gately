@@ -108,6 +108,11 @@ type Site struct {
 	// SPAFallback 为单页应用回退：找不到文件且地址不带扩展名时，以 200 返回根目录的 index.html
 	SPAFallback bool `json:"spaFallback"`
 
+	// OriginConfigs 为本站点（域名）的回源配置，供静态文件站点与静态分路径映射引用
+	OriginConfigs []OriginConfig `json:"originConfigs"`
+	// Origin 为静态文件站点根目录引用的回源配置 key，留空时不回源
+	Origin string `json:"origin,omitempty"`
+
 	// 导航面板：Panel 为引用的面板 key
 	Panel string `json:"panel"`
 
@@ -576,6 +581,13 @@ func (l *Listener) fillDefaults() {
 func (s *Site) validate(isDefault bool) error {
 	s.Name = strings.TrimSpace(s.Name)
 	s.fillDefaults()
+
+	if err := s.normalizeOrigins(); err != nil {
+		return err
+	}
+	if s.Type != TypeStatic {
+		s.Origin = ""
+	}
 	if isDefault {
 		s.Group = ""
 	}
@@ -642,6 +654,10 @@ func (s *Site) validate(isDefault bool) error {
 		s.NotFoundPage = strings.TrimSpace(s.NotFoundPage)
 		if strings.Contains(s.NotFoundPage, "..") {
 			return errors.New("404 页面需为站点目录内的相对路径")
+		}
+		s.Origin = strings.TrimSpace(s.Origin)
+		if s.Origin != "" && s.findOrigin(s.Origin) == nil {
+			return errors.New("静态文件站点引用的回源配置不存在")
 		}
 	case TypePanel:
 		// 引用的面板是否存在由 checkPanelRefsLocked 检查

@@ -490,6 +490,30 @@ Both reverse proxy sites and static file sites can have path rules. On a reverse
 
 The four options above are set individually for each static rule and do not inherit the site-level static file settings. Static rules use the site's response headers, compression, authentication, access control, path rules, error pages and access logs; compression also prefers same-directory `.br` / `.gz` precompressed files. Request headers, h2c, load balancing and other reverse proxy options do not apply to static rules.
 
+### Origin pull {#origin-pull}
+
+Origin configurations are managed per site (domain): add multiple entries under "Edit site → Basic → Origin configurations", each with a key that can be referenced. A static-file site root and static path rules only reference one entry by key; detailed origin parameters are not written into the static mapping. Gately pulls from the origin only when a static file is missing locally.
+
+| Field | Description |
+| --- | --- |
+| Name `name` | A label to identify the configuration |
+| Scheme `scheme` | `http` (default) or `https` |
+| Server `server` | A hostname or IP, optionally with a port (e.g. `127.0.0.1:8080`, `origin.example.com`), or a full `http(s)://` address (its scheme and path are merged into the scheme and base path) |
+| Base path `basePath` | Path prefix on the origin; empty means the origin root |
+| Domain `domain` | Written to the `Host` header and used as the HTTPS SNI; empty uses the hostname from the server address |
+| SNI `sni` | Optional; when set, sent as the HTTPS SNI; empty uses Domain |
+| Skip certificate verification `insecureSkipVerify` | When on, the origin HTTPS certificate is not verified |
+| Upstream proxy `upstreamProxy` | Empty connects directly; `update` uses the global update proxy; otherwise a proxy address |
+| Request headers `requestHeaders` | One `Key: Value` per line, added to the origin request; an empty Value removes that header |
+| Timeout `timeout` | Timeout in seconds for a single pull; `0` means the default 60 seconds |
+| Follow redirects `followRedirects` | Off by default; when on, 3xx redirects from the origin are followed |
+
+Referencing: for a static-file site, set the root `origin` to an origin configuration key; for a static path rule, set `origin` to a key in the same site's `originConfigs`. Leave it empty to disable origin pull.
+
+Behavior: when a local file is missing, only GET / HEAD requests pull from the origin using the referenced configuration, preserving the query string, joining the base path and sending the Host and headers above. A 200 is written atomically to the matching local path and returned immediately; later requests read the local file. A 404 / 410 from the origin is treated as "file not found" (nothing is written locally); other status codes or network errors return 502; concurrent pulls for the same file are coalesced into one; the per-file limit is 1 GiB. Directory requests use `index.html`, clean URLs also try `.html` and `/index.html`, and SPA fallback may use the root `index.html`. Files already present locally are never pulled. Origin configurations apply only to static-file sites (`type=static`) root and static path rules.
+
+Example: use a CDN / object storage as a pure content source, not exposed to visitors, and select an origin configuration pointing to it for the site's static directory. On the first request for an image, the local file is missing, so Gately pulls it from the origin (with the configured Host and headers), saves it locally and returns it; from then on all visitors read the local copy and the origin receives no further requests for that file.
+
 ### Common uses
 
 1. On a reverse proxy site, serve `/static/` or `/assets/` from a local directory and reverse proxy everything else: like nginx `location /assets/ { alias /data/www/assets/; }` plus a site-level `proxy_pass`.
